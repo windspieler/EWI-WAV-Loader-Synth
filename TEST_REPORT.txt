@@ -1,0 +1,5 @@
+PASS: 49 parameters; 3 sample rates; CC2, CC11, channel/poly pressure, pitch bend, mono legato, six voices, all-notes-off, WAV mipmaps, 540 oscillator/filter/mode cases.
+Compiler: GCC 14.2.0, C++17, Linux x86_64.
+Release-style command: g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -ISource Tests/EngineTests.cpp -o ewi_tests
+AddressSanitizer + UndefinedBehaviorSanitizer: PASS with leak detection disabled (LeakSanitizer unavailable under execution environment tracing).
+Not tested: JUCE wrapper compilation, Windows VST3 binary, GUI rendering, DAW host integration, end-to-end WAV import and preset restore, bit-identical JSFX comparison.

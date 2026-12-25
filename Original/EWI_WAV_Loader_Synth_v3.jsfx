@@ -1,0 +1,1310 @@
+desc:EWI WAV Loader Synth v3
+// EWI WAV Loader Synth v3 - synth for wind controllers (e.g. EWI), mono or poly.
+// RANDOMIZE button (only changes sound settings that suit wind controller playing) and UNDO.
+// v3: cleaner deep notes with user waves (cubic table reading, limited harmonics),
+//     analog drift and filter key follow for a livelier, more analog character.
+// Breath (CC2 / CC11 / aftertouch) controls volume + filter, bite (CC) controls vibrato.
+// Features: 24 dB ladder filter with drive, filter envelope, hard sync,
+// wave morphing (breath/bite blend between Osc 1 and Osc 2), punch transient.
+// Band-limited (PolyBLEP) hard sync, 10 filter types incl. comb and formant (vowel) filter,
+// voice mode: Legato Mono (one voice) or Legato Poly (6 voices).
+//
+// USER WAVES: copy the folder EWI_Waves into the Data folder of the REAPER resource path
+// (REAPER: Options > Show REAPER resource path). Pick WAV files (single-cycle waves,
+// e.g. 2048 samples) with the 2 sliders at the top. The chosen file names show up in
+// the USER WAVES panel and in the waveform menus of both oscillators.
+// New files in the folder appear in the lists after the plugin has been reloaded.
+
+in_pin:none
+out_pin:Left
+out_pin:Right
+options:no_meter
+options:maxmem=1200000
+
+slider1:0<0,8,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2}>-Osc 1 Waveform
+slider2:50<5,95,1>-Pulse Width (%)
+slider3:0<0,8,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2}>-Osc 2 Waveform
+slider4:7<0,50,0.1>-Osc 2 Detune (cent)
+slider5:50<0,100,1>-Osc 2 Level (%)
+slider6:0<-24,24,1>-Osc 2 Interval (semitones)
+slider7:30<0,100,1>-Sub Oscillator (%)
+slider8:12<0,40,0.5>-Supersaw Spread (cent)
+slider9:0<-2,2,1>-Octave
+slider10:800<80,12000,1:log>-Filter Cutoff (Hz)
+slider11:35<0,100,1>-Filter Resonance (%)
+slider12:0<0,9,1{Ladder 24 dB,Ladder 18 dB,Ladder 12 dB,Low Pass 12 dB,Band Pass,High Pass 12 dB,High Pass 24 dB,Notch,Comb,Formant (Vowel)}>-Filter Type
+slider13:2.5<0,6,0.1>-Breath to Cutoff (octaves)
+slider14:1<0,3,1{Off (gate only),CC2 (Breath),CC11 (Expression),Aftertouch}>-Breath Source
+slider16:1.5<0.5,3,0.05>-Breath Curve
+slider17:3<1,500,1>-Attack (ms)
+slider18:120<5,2000,1>-Release (ms)
+slider19:0<0,500,1>-Glide (ms, legato)
+slider20:20<0,100,1>-Vibrato Depth (cent)
+slider21:5.5<1,10,0.1>-Vibrato Rate (Hz)
+slider22:2<1,12,1>-Pitch Bend Range (semitones)
+slider23:1<0,1,1{Always on,Bite only}>-Vibrato Control
+slider24:-6<-24,6,0.1>-Output Volume (dB)
+slider25:3<0,50,0.5>-Noise (%)
+slider26:60<0,100,1>-Punch Amount (%)
+slider27:2<0,2,1{Velocity,Breath,Velocity + Breath}>-Punch Source
+slider28:70<10,300,1>-Punch Time (ms)
+slider29:2<0,5,0.1>-Punch to Cutoff (octaves)
+slider30:0<0,3,0.05>-Punch to Pitch (semitones)
+slider31:10<0,50,1>-Punch to Noise (%)
+slider32:0<0,1,1{Off,On}>-Punch on Legato
+slider33:0<0,2,1{CC1 (Mod Wheel),CC11,CC74}>-Bite Source
+slider34:/EWI_Waves:_empty.txt:User slot 1 - choose WAV file
+slider35:/EWI_Waves:_empty.txt:User slot 2 - choose WAV file
+slider36:2<-4,6,0.1>-Filter Env Amount (octaves)
+slider37:4<1,2000,1>-Filter Env Attack (ms)
+slider38:350<5,4000,1>-Filter Env Decay (ms)
+slider39:25<0,100,1>-Filter Env Sustain (%)
+slider40:200<5,4000,1>-Filter Env Release (ms)
+slider41:15<0,100,1>-Drive (%)
+slider42:0<0,1,1{Off,On}>-Hard Sync
+slider43:12<0,24,0.5>-Sync Sweep by Breath (semitones)
+slider44:0<0,1,1{Add (Level),Morph}>-Osc Mix Mode
+slider45:0<0,100,1>-Morph Position (%)
+slider46:60<-100,100,1>-Breath to Morph (%)
+slider47:0<-100,100,1>-Bite to Morph (%)
+slider48:0<0,4,0.01>-Formant Vowel (A E I O U)
+slider49:0<-4,4,0.1>-Breath to Vowel (formant filter)
+slider50:0<0,1,1{Legato Mono,Legato Poly}>-Voice Mode
+slider51:3<0,20,0.5>-Analog Drift (cent)
+slider52:30<0,100,1>-Filter Key Follow (%)
+
+@init
+stack = 0;          // note stack 0..127
+osc1 = 200;         // oscillator states (3 phases each)
+osc2 = 210;
+osc3 = 220;
+pmn = 300; pmx = 360; pst = 420; pdf = 480; plg = 540;
+scope = 1000;       // 1024 samples
+wt_ok = 2100;       // 2 user wave slots: loaded flag
+wt_st = 2120;       // 2 user wave slots: status code
+NL = 10;            // mip levels per user wave
+HC = 160;           // most harmonics kept in a user wave table (cubic reading keeps the images below -55 dB)
+wt_raw = 400000;    // raw WAV data (up to 262144 values)
+wt_base = 700000;   // wavetables: 2 slots * NL * 2049
+fb = 1048576;       // FFT work buffer (2048 complex)
+sp = 1056768;       // spectrum copy
+// string slots 100..101: file names of the slots, 110..111: display names (without .wav)
+nn = 0; last_note = 60; pitch = 60;
+osc1[0] = 0; osc1[1] = 0.33; osc1[2] = 0.66;
+osc2[0] = 0.1; osc2[1] = 0.2; osc2[2] = 0.55;
+osc3[0] = 0;
+lfo = 0; env = 0;
+breath_t = 0; breath_s = 0; bend = 0; bite = 0;
+ic1 = ic2 = 0;
+lb0 = lb1 = lb2 = lb3 = lb4 = 0;       // ladder filter state
+fst = 0; fe = 0; ftrig = 0;            // filter envelope
+sync_pend = 0; sync_J = 0;            // band-limited sync state
+ic1b = ic2b = 0;                      // second state variable stage (24 dB high pass)
+comb_base = 1100000; comb_buf = comb_base; cb_i = 0;   // comb filter delay lines (4096 samples per voice)
+NV = 6;                               // number of voices
+vs = 3000;                            // voice memory: NV * 64 values
+vage = 0; last_poly = 60; pe_max = 0; vsc = 1; bamp_b = 1; bfil = 1;
+vsk = 1 - exp(-1 / (0.01 * srate));
+vx = 0;
+loop(NV,
+  vs[vx * 64 + 18] = 0;   vs[vx * 64 + 19] = 0.33; vs[vx * 64 + 20] = 0.66;   // Osc 1 phases
+  vs[vx * 64 + 21] = 0.1; vs[vx * 64 + 22] = 0.2;  vs[vx * 64 + 23] = 0.55;   // Osc 2 phases
+  vs[vx * 64 + 4] = 60;   vs[vx * 64 + 35] = 60;
+  vx += 1;
+);
+vs[36] = 1;                           // voice 0 is always running in mono mode
+fmt_tab = 2300; fmt_gain = 2320; fmst = 2330;   // formant filter tables and states
+fmt_tab[0] = 800;  fmt_tab[1] = 1150;  fmt_tab[2] = 2900;    // A
+fmt_tab[3] = 400;  fmt_tab[4] = 1600;  fmt_tab[5] = 2700;    // E
+fmt_tab[6] = 350;  fmt_tab[7] = 1700;  fmt_tab[8] = 2700;    // I
+fmt_tab[9] = 450;  fmt_tab[10] = 800;  fmt_tab[11] = 2830;   // O
+fmt_tab[12] = 325; fmt_tab[13] = 700;  fmt_tab[14] = 2530;   // U
+fmt_gain[0] = 1; fmt_gain[1] = 0.6; fmt_gain[2] = 0.3;
+trig = 0; pe = 0; pamt = 0; vel_last = 0;
+bk = 1 - exp(-1 / (0.005 * srate));    // breath smoothing 5 ms
+bkf = 1 - exp(-1 / (0.001 * srate));   // during punch 1 ms
+scope_pos = 0;
+meter_l = 0;
+meter_decay = exp(log(0.001) / (0.4 * srate));
+drag_k = -1; last_k = -1; last_t = -10;
+dim = 0;
+undo_buf = 4000; undo_ok = 0;          // values saved before RANDOMIZE, for UNDO
+
+function par(k, mn, mx, st, df)
+(
+  pmn[k] = mn; pmx[k] = mx; pst[k] = st; pdf[k] = df; plg[k] = 0;
+);
+
+par(1, 0, 8, 1, 0);       par(2, 5, 95, 1, 50);     par(3, 0, 8, 1, 0);
+par(4, 0, 50, 0.1, 7);    par(5, 0, 100, 1, 50);    par(6, -24, 24, 1, 0);
+par(7, 0, 100, 1, 30);    par(8, 0, 40, 0.5, 12);   par(9, -2, 2, 1, 0);
+par(10, 80, 12000, 1, 800); plg[10] = 1;
+par(11, 0, 100, 1, 35);   par(12, 0, 9, 1, 0);      par(13, 0, 6, 0.1, 2.5);
+par(14, 0, 3, 1, 1);      par(16, 0.5, 3, 0.05, 1.5);
+par(17, 1, 500, 1, 3);    par(18, 5, 2000, 1, 120); par(19, 0, 500, 1, 0);
+par(20, 0, 100, 1, 20);   par(21, 1, 10, 0.1, 5.5); par(22, 1, 12, 1, 2);
+par(23, 0, 1, 1, 1);      par(24, -24, 6, 0.1, -6); par(25, 0, 50, 0.5, 3);
+par(26, 0, 100, 1, 60);   par(27, 0, 2, 1, 2);      par(28, 10, 300, 1, 70);
+par(29, 0, 5, 0.1, 2);    par(30, 0, 3, 0.05, 0);   par(31, 0, 50, 1, 10);
+par(32, 0, 1, 1, 0);      par(33, 0, 2, 1, 0);
+par(36, -4, 6, 0.1, 2);   par(37, 1, 2000, 1, 4);   par(38, 5, 4000, 1, 350);
+par(39, 0, 100, 1, 25);   par(40, 5, 4000, 1, 200); par(41, 0, 100, 1, 15);
+par(42, 0, 1, 1, 0);      par(43, 0, 24, 0.5, 12);  par(44, 0, 1, 1, 0);
+par(45, 0, 100, 1, 0);    par(46, -100, 100, 1, 60); par(47, -100, 100, 1, 0);
+par(48, 0, 4, 0.01, 0);   par(49, -4, 4, 0.1, 0);
+par(50, 0, 1, 1, 0);
+par(51, 0, 20, 0.5, 3);   par(52, 0, 100, 1, 30);
+
+function sat(x) local(y)
+(
+  y = max(min(x, 3), -3);
+  y * (27 + y*y) / (27 + 9*y*y);
+);
+
+function polyblep(t, dt) local(x)
+(
+  x = 0;
+  (t < dt) ? (
+    t = t / dt;
+    x = t + t - t*t - 1;
+  ) : (t > 1 - dt) ? (
+    t = (t - 1) / dt;
+    x = t*t + t + t + 1;
+  );
+  x;
+);
+
+// ---------- user wavetables (single-cycle WAV -> 2048 points, band-limited mip levels) ----------
+// status codes: 0 = empty, 1 = ok, 2 = not a WAV, 3 = too short, 4 = silent, 5 = file not found
+function is_wav(str) local(n)
+(
+  n = strlen(str);
+  (n > 4 && str_getchar(str, n - 4) == 46 && (str_getchar(str, n - 3) | 32) == 119 && (str_getchar(str, n - 2) | 32) == 97 && (str_getchar(str, n - 1) | 32) == 118);
+);
+
+function update_names() local(s, n)
+(
+  s = 0;
+  loop(2,
+    (s == 0) ? strcpy_fromslider(100, slider34) : strcpy_fromslider(101, slider35);
+    strcpy(110 + s, 100 + s);
+    n = strlen(110 + s);
+    is_wav(110 + s) ? str_setlen(110 + s, n - 4);
+    s += 1;
+  );
+);
+
+function wt_try(slot, h) local(rs, n, got, frames, i, pos, i0, i1, frc, sc, L, hm, k, tb, pk)
+(
+  rs = 2;
+  wf_nch = 0; wf_sr = 0;
+  file_riff(h, wf_nch, wf_sr);
+  (wf_nch > 0) ? (
+    rs = 3;
+    n = min(file_avail(h), 262144);
+    n = floor(n / wf_nch) * wf_nch;
+    (n > 0) ? (
+      got = file_mem(h, wt_raw, n);
+      frames = floor(got / wf_nch);
+      (frames >= 16) ? (
+        rs = 4;
+        i = 0;
+        loop(2048,
+          pos = i * frames / 2048;
+          i0 = floor(pos);
+          i1 = min(i0 + 1, frames - 1);
+          frc = pos - i0;
+          fb[2*i] = wt_raw[i0 * wf_nch] * (1 - frc) + wt_raw[i1 * wf_nch] * frc;
+          fb[2*i + 1] = 0;
+          i += 1;
+        );
+        fft(fb, 2048);
+        fft_permute(fb, 2048);
+        memcpy(sp, fb, 4096);
+        L = 0;
+        loop(NL,
+          hm = max(1, floor(HC / pow(2, L)));
+          memcpy(fb, sp, 4096);
+          k = hm + 1;
+          while (k <= 2047 - hm) (
+            fb[2*k] = 0; fb[2*k + 1] = 0;
+            k += 1;
+          );
+          fb[0] = 0; fb[1] = 0;            // remove DC
+          fft_ipermute(fb, 2048);
+          ifft(fb, 2048);
+          tb = wt_base + (slot * NL + L) * 2049;
+          i = 0;
+          loop(2048, tb[i] = fb[2*i] / 2048; i += 1; );
+          tb[2048] = tb[0];
+          L += 1;
+        );
+        tb = wt_base + slot * NL * 2049;
+        pk = 0; i = 0;
+        loop(2048, pk = max(pk, abs(tb[i])); i += 1; );
+        (pk > 0.000001) ? (
+          sc = 0.9 / pk;
+          i = 0;
+          loop(NL * 2049, tb[i] *= sc; i += 1; );
+          wt_ok[slot] = 1;
+          rs = 1;
+        );
+      );
+    );
+  );
+  rs;
+);
+
+function wt_load(slot) local(h)
+(
+  wt_ok[slot] = 0;
+  wt_st[slot] = 0;                          // empty
+  is_wav(100 + slot) ? (
+    wt_st[slot] = 5;                        // file not found until it has been opened
+    h = (slot == 0) ? file_open(slider34) : file_open(slider35);
+    (h >= 0) ? (
+      wt_st[slot] = wt_try(slot, h);
+      file_close(h);
+    );
+  );
+);
+
+function wt_load_all() local(s)
+(
+  update_names();
+  s = 0;
+  loop(2, wt_load(s); s += 1; );
+);
+
+function calc_sig()
+(
+  slider34 + 1000 * slider35;
+);
+
+// reads a band-limited wave table at phase ph (0..1) with 4-point cubic interpolation
+function wt_read(tb, ph) local(pos, i0, fr, y0, y1, y2, y3)
+(
+  pos = ph * 2048;
+  i0 = floor(pos);
+  fr = pos - i0;
+  y0 = tb[(i0 + 2047) & 2047];
+  y1 = tb[i0];
+  y2 = tb[(i0 + 1) & 2047];
+  y3 = tb[(i0 + 2) & 2047];
+  y1 + 0.5 * fr * (y2 - y0 + fr * (2 * y0 - 5 * y1 + 4 * y2 - y3 + fr * (3 * (y1 - y2) + y3 - y0)));
+);
+
+// Oscillator: s = state memory (3 phases), type 0..8
+function osc(s, dt, type, pw, spread) local(v, ph, p2, i, d, slot, L, tb, pos, i0, frc)
+(
+  dt = min(dt, 0.45);
+  v = 0;
+  (type == 4) ? (
+    i = 0;
+    loop(3,
+      d = min(dt * (1 + (i - 1) * spread), 0.49);
+      ph = s[i];
+      v += (2 * ph - 1) - polyblep(ph, d);
+      ph += d; (ph >= 1) ? ph -= 1;
+      s[i] = ph;
+      i += 1;
+    );
+    v = v * 0.45;
+  ) : (type >= 7) ? (
+    slot = type - 7;
+    ph = s[0];
+    wt_ok[slot] ? (
+      L = max(0, min(NL - 1, ceil(log(max(dt * 2 * HC, 1)) / 0.693147)));
+      tb = wt_base + (slot * NL + L) * 2049;
+      v = wt_read(tb, ph);
+    ) : (
+      v = sin(2 * $pi * ph);
+    );
+    ph += dt; (ph >= 1) ? ph -= 1;
+    s[0] = ph;
+  ) : (
+    ph = s[0];
+    (type == 0) ? (
+      v = 2 * ph - 1 - polyblep(ph, dt);
+    ) : (type == 1) ? (
+      v = (ph < pw) ? 1 : -1;
+      v += polyblep(ph, dt);
+      p2 = ph + 1 - pw;
+      (p2 >= 1) ? p2 -= 1;
+      v -= polyblep(p2, dt);
+    ) : (type == 2) ? (
+      v = 4 * abs(ph - 0.5) - 1;
+    ) : (type == 3) ? (
+      v = sin(2 * $pi * ph);
+    ) : (type == 5) ? (
+      v = (sin(2 * $pi * ph) + 0.5 * sin(4 * $pi * ph) + 0.25 * sin(8 * $pi * ph)) * 0.6;
+    ) : (
+      v = rand(2) - 1;
+    );
+    ph += dt; (ph >= 1) ? ph -= 1;
+    s[0] = ph;
+  );
+  v;
+);
+
+// intrinsic step at the phase wrap of a waveform type (used by the band-limited sync)
+function wstep(type)
+(
+  (type == 0) ? -2 : (type == 1) ? 2 : (type == 4) ? -2.7 : 0;
+);
+
+// naive (not band-limited) waveform value at a phase, used to size the sync discontinuity
+function wnaive(type, ph, pw) local(v, slot, L, tb, pos, i0)
+(
+  v = 0;
+  (type == 0) ? ( v = 2 * ph - 1; ) :
+  (type == 1) ? ( v = (ph < pw) ? 1 : -1; ) :
+  (type == 2) ? ( v = 4 * abs(ph - 0.5) - 1; ) :
+  (type == 3) ? ( v = sin(2 * $pi * ph); ) :
+  (type == 4) ? ( v = (2 * ph - 1) * 1.35; ) :
+  (type == 5) ? ( v = (sin(2 * $pi * ph) + 0.5 * sin(4 * $pi * ph) + 0.25 * sin(8 * $pi * ph)) * 0.6; ) :
+  (type >= 7) ? (
+    slot = type - 7;
+    wt_ok[slot] ? (
+      L = max(0, min(NL - 1, ceil(log(max(dt2 * 2 * HC, 1)) / 0.693147)));
+      tb = wt_base + (slot * NL + L) * 2049;
+      v = wt_read(tb, ph);
+    ) : ( v = sin(2 * $pi * ph); );
+  );
+  v;
+);
+
+// ---------- voices: mono uses voice 0, poly uses up to NV voices ----------
+// voice memory layout (64 values per voice):
+//  0 pe, 1 pamt, 2 fst, 3 fe, 4 pitch, 5 env, 6 sync_pend, 7 sync_J, 8 ic1, 9 ic2, 10 ic1b, 11 ic2b,
+//  12-16 ladder state, 17 cb_i, 18-20 osc1 phases, 21-23 osc2 phases, 24 osc3 phase, 25-30 formant states,
+//  31 trig, 32 ftrig, 33 vel, 34 gate, 35 note to play, 36 active, 37 age, 38 note held
+function stack_remove(n) local(i, j)
+(
+  i = 0;
+  while (i < nn) (
+    (stack[i] == n) ? (
+      j = i;
+      while (j < nn - 1) (
+        stack[j] = stack[j+1];
+        j += 1;
+      );
+      nn -= 1;
+    ) : (
+      i += 1;
+    );
+  );
+);
+
+function mono_on(n, vel) local(first)
+(
+  stack_remove(n);
+  first = (nn == 0);
+  (nn < 127) ? (
+    stack[nn] = n;
+    nn += 1;
+  );
+  vs[34] = 1; vs[35] = n; vs[36] = 1;
+  first ? vs[4] = n;                       // first note: no glide
+  (first || slider32 == 1) ? (
+    vs[31] = 1;                            // trigger punch
+    vs[32] = 1;                            // trigger filter envelope
+    vs[33] = vel / 127;
+  );
+);
+
+function mono_off(n)
+(
+  stack_remove(n);
+  vs[34] = (nn > 0);
+  (nn > 0) ? vs[35] = stack[nn - 1];
+);
+
+function poly_on(n, vel) local(i, b, best, bage, held, was)
+(
+  held = 0; best = -1; i = 0;
+  loop(NV,
+    (vs[i * 64 + 36] && vs[i * 64 + 34]) ? held = 1;
+    (best < 0 && vs[i * 64 + 36] && vs[i * 64 + 34] && vs[i * 64 + 38] == n) ? best = i;
+    i += 1;
+  );
+  (best < 0) ? (
+    i = 0;
+    loop(NV, (best < 0 && !vs[i * 64 + 36]) ? best = i; i += 1; );
+  );
+  (best < 0) ? (
+    bage = 1000000000; i = 0;
+    loop(NV, (vs[i * 64 + 37] < bage) ? ( bage = vs[i * 64 + 37]; best = i; ); i += 1; );
+  );
+  b = vs + best * 64;
+  was = b[36];
+  b[35] = n; b[38] = n; b[34] = 1; b[36] = 1;
+  b[4] = (slider19 > 0.5 && held) ? last_poly : n;      // glide from the previous note when notes overlap
+  b[31] = 1; b[32] = 1; b[33] = vel / 127;
+  vage += 1;
+  b[37] = vage;
+  !was ? (
+    // fresh voice: clear envelopes and filter memory
+    b[2] = 0; b[3] = 0; b[5] = 0; b[6] = 0;
+    b[8] = 0; b[9] = 0; b[10] = 0; b[11] = 0;
+    b[12] = 0; b[13] = 0; b[14] = 0; b[15] = 0; b[16] = 0;
+    memset(comb_base + best * 4096, 0, 4096);
+  );
+  last_poly = n;
+);
+
+function poly_off(n) local(i)
+(
+  i = 0;
+  loop(NV,
+    (vs[i * 64 + 36] && vs[i * 64 + 34] && vs[i * 64 + 38] == n) ? vs[i * 64 + 34] = 0;
+    i += 1;
+  );
+);
+
+function note_on(n, vel) ( (slider50 == 1) ? poly_on(n, vel) : mono_on(n, vel); );
+function note_off(n) ( (slider50 == 1) ? poly_off(n) : mono_off(n); );
+
+function all_off() local(i)
+(
+  nn = 0; i = 0;
+  loop(NV, vs[i * 64 + 34] = 0; i += 1; );
+);
+
+// copy one voice into the working variables used by voice_run() and back
+function load_voice(v) local(b)
+(
+  b = vs + v * 64;
+  osc1 = b + 18; osc2 = b + 21; osc3 = b + 24; fmst = b + 25;
+  comb_buf = comb_base + v * 4096;
+  pe = b[0]; pamt = b[1]; fst = b[2]; fe = b[3]; pitch = b[4]; env = b[5];
+  sync_pend = b[6]; sync_J = b[7];
+  ic1 = b[8]; ic2 = b[9]; ic1b = b[10]; ic2b = b[11];
+  lb0 = b[12]; lb1 = b[13]; lb2 = b[14]; lb3 = b[15]; lb4 = b[16];
+  cb_i = b[17];
+  dr1 = b[39]; dr2 = b[40];
+  trig = b[31]; ftrig = b[32]; vel_last = b[33]; gate = b[34]; last_note = b[35];
+);
+
+function save_voice(v) local(b)
+(
+  b = vs + v * 64;
+  b[0] = pe; b[1] = pamt; b[2] = fst; b[3] = fe; b[4] = pitch; b[5] = env;
+  b[6] = sync_pend; b[7] = sync_J;
+  b[8] = ic1; b[9] = ic2; b[10] = ic1b; b[11] = ic2b;
+  b[12] = lb0; b[13] = lb1; b[14] = lb2; b[15] = lb3; b[16] = lb4;
+  b[17] = cb_i;
+  b[39] = dr1; b[40] = dr2;
+  b[31] = trig; b[32] = ftrig;
+);
+
+function update_params()
+(
+  pw = slider2 / 100;
+  cent2 = exp(slider4 * 0.000577622650466621);
+  semi2 = exp(slider6 * 0.057762265046662);
+  lvl2 = slider5 / 100;
+  lvl_sub = slider7 / 100;
+  spread = slider8 * 0.000577622650466621;
+  res = slider11 / 100;
+  resl = min(res, 0.98);
+  nlvl = slider25 / 100;
+  atk = 1 / (max(slider17, 1) * 0.001 * srate);
+  rel = 1 / (max(slider18, 1) * 0.001 * srate);
+  pk = (slider19 < 0.5) ? 1 : (1 - exp(-1 / (slider19 * 0.001 * srate)));
+  gain = exp(slider24 * 0.11512925464970229);
+  pstrength = slider26 / 100;
+  pdec = exp(-1 / (max(slider28, 1) * 0.001 * srate));
+  bcc = (slider14 == 1) ? 2 : 11;
+  bitecc = (slider33 == 0) ? 1 : (slider33 == 1) ? 11 : 74;
+  fatk = 1 / (max(slider37, 1) * 0.001 * srate);
+  fdk = 1 - exp(-1 / (max(slider38, 1) * 0.001 * srate));
+  frl = 1 - exp(-1 / (max(slider40, 1) * 0.001 * srate));
+  fsus = slider39 / 100;
+  driveg = 1 + slider41 * 0.06;
+  poly_mode = (slider50 == 1);
+);
+
+// processes one sample of the voice that is currently loaded (see load_voice)
+function voice_run()
+(
+// punch transient
+trig ? (
+  pe = 1;
+  src = (slider27 == 0) ? vel_last : (slider27 == 1) ? breath_t : max(vel_last, breath_t);
+  pamt = src * pstrength;
+  trig = 0;
+);
+pe *= pdec;
+(pe < 0.0005) ? pe = 0;
+pa = pe * pamt;
+
+// filter envelope (ADSR, runs per note)
+ftrig ? ( fst = 1; ftrig = 0; );
+(!gate && fst != 0 && fst != 4) ? fst = 4;
+(fst == 1) ? (
+  fe += fatk;
+  (fe >= 1) ? ( fe = 1; fst = 2; );
+) : (fst == 2) ? (
+  fe += (fsus - fe) * fdk;
+  (abs(fe - fsus) < 0.001) ? ( fe = fsus; fst = 3; );
+) : (fst == 3) ? (
+  fe = fsus;
+) : (fst == 4) ? (
+  fe -= fe * frl;
+  (fe < 0.0005) ? ( fe = 0; fst = 0; );
+);
+
+// glide (legato only)
+pitch += (last_note - pitch) * pk;
+
+semis = pitch + slider9 * 12 + bend * slider22 + vib + slider30 * pa;
+f = 440 * exp((semis - 69) * 0.057762265046662);
+dtb = min(f / srate, 0.45);
+// analog drift: slow random pitch wander of each oscillator (different in every voice)
+dr1 += (rand(2) - 1) * 0.0055 - dr1 * 0.000005;
+dr2 += (rand(2) - 1) * 0.0055 - dr2 * 0.000005;
+dt = min(dtb * exp(dr1 * slider51 * 0.000577622650466621), 0.45);
+dd2 = exp(dr2 * slider51 * 0.000577622650466621);
+
+// amplitude envelope (gate)
+gate ? (
+  env += atk;
+  (env > 1) ? env = 1;
+) : (
+  env -= rel;
+  (env < 0) ? env = 0;
+);
+
+bamp = max(bamp_b, pa * 0.8);              // punch gives instant volume
+amp = env * bamp * (1 + pa * 0.6);       // plus short volume spike
+
+// oscillators (Osc 2 can be hard-synced to Osc 1; the sync jump is band-limited with PolyBLEP)
+sync_on = (slider42 == 1);
+sw = sync_on ? exp(slider43 * bfil * 0.057762265046662) : 1;
+rat2 = cent2 * semi2 * sw;
+dt2 = min(dtb * rat2 * dd2, 0.45);
+mp0 = (slider1 == 4) ? osc1[1] : osc1[0];      // master phase at this sample
+sp0 = (slider3 == 4) ? osc2[1] : osc2[0];      // slave phase at this sample
+s1 = osc(osc1, dt, slider1, pw, spread);
+s2 = osc(osc2, dt2, slider3, pw, spread);
+sync_on ? (
+  (sync_pend != 0) ? (
+    // sample after a reset: add the part of the correction that the slave's own wrap correction does not cover
+    s2 += ((sync_J - wstep(slider3)) * 0.5) * polyblep(mp0, dt);
+    sync_pend = 0;
+  );
+  (mp0 + dt >= 1) ? (
+    // the master wraps before the next sample: Osc 2 restarts there
+    su = (1 - mp0) / dt;                       // position of the reset inside the step
+    spb = sp0 + su * dt2;
+    spb -= floor(spb);
+    sync_J = wnaive(slider3, 0, pw) - wnaive(slider3, spb, pw);
+    s2 += (sync_J * 0.5) * polyblep(mp0, dt);   // part before the reset
+    (sp0 + dt2 >= 1 && (1 - sp0) / dt2 >= su) ? (
+      // the reset comes before Osc 2's own wrap, so that wrap never happens: undo its pre-correction
+      s2 -= (wstep(slider3) * 0.5) * polyblep(sp0, dt2);
+    );
+    sync_pend = 1;
+    snp = (1 - su) * dt2;                       // slave phase after the reset
+    osc2[0] = snp;
+    (slider3 == 4) ? ( osc2[1] = snp; osc2[2] = snp; );
+  );
+) : (
+  sync_pend = 0;
+);
+s3 = osc(osc3, dt * 0.5, 1, 0.5, 0);
+
+// mix: add (Osc 2 level) or morph (blend between Osc 1 and Osc 2)
+mm = max(0, min(1, slider45 / 100 + (slider46 / 100) * bfil + (slider47 / 100) * bite));
+mixo = (slider44 == 1) ? ((s1 * (1 - mm) + s2 * mm) * 0.75 + s3 * lvl_sub * 0.5) : ((s1 + s2 * lvl2 + s3 * lvl_sub) * 0.5);
+nz = (rand(2) - 1) * (nlvl * bamp + (slider31 / 100) * pa);
+xin = sat((mixo + nz) * driveg);         // drive before the filter
+
+// filter: cutoff follows breath, punch and filter envelope
+ft = slider12;
+fc = slider10 * exp(0.693147 * (slider13 * bfil + slider29 * pa + slider36 * fe + (slider52 * 0.01) * ((semis - 60) / 12)));
+fc = max(min(fc, srate * ((ft <= 2) ? 0.25 : 0.45)), 20);
+(ft <= 2) ? (
+  // ladder filter: 24 / 18 / 12 dB output taps
+  fqn = 2 * fc / srate;
+  lq = 1 - fqn;
+  lpp = fqn + 0.8 * fqn * lq;
+  lff = lpp + lpp - 1;
+  rq = resl * (1 + 0.5 * lq * (1 - lq + 5.6 * lq * lq));
+  lx = xin - rq * lb4;
+  lt1 = lb1; lb1 = (lx + lb0) * lpp - lb1 * lff;
+  lt2 = lb2; lb2 = (lb1 + lt1) * lpp - lb2 * lff;
+  lt1 = lb3; lb3 = (lb2 + lt2) * lpp - lb3 * lff;
+  lb4 = (lb3 + lt1) * lpp - lb4 * lff;
+  lb4 = sat(lb4);
+  lb0 = lx;
+  fo = ((ft == 0) ? lb4 : (ft == 1) ? lb3 : lb2) * (1 + 0.6 * resl);
+) : (ft == 8) ? (
+  // comb filter: cutoff = pitch of the comb, resonance = feedback
+  cd = max(2, min(srate / fc, 4000));
+  cpos = cb_i + 8192 - cd;
+  ci0 = floor(cpos);
+  cfr = cpos - ci0;
+  cdel = comb_buf[ci0 & 4095] + (comb_buf[(ci0 + 1) & 4095] - comb_buf[ci0 & 4095]) * cfr;
+  cy = sat(xin + resl * 0.97 * cdel);
+  comb_buf[cb_i] = cy;
+  cb_i = (cb_i + 1) & 4095;
+  fo = cy * (1 - 0.6 * resl);
+) : (ft == 9) ? (
+  // formant filter: three band-pass filters on vowel formants; cutoff shifts them (800 Hz = neutral)
+  vp = max(0, min(4, slider48 + slider49 * bfil));
+  vi = min(floor(vp), 3);
+  vfr = vp - vi;
+  fsc = fc / 800;
+  kf = 0.5 - 0.42 * res;
+  fo = 0;
+  fidx = 0;
+  loop(3,
+    ff = (fmt_tab[vi * 3 + fidx] * (1 - vfr) + fmt_tab[(vi + 1) * 3 + fidx] * vfr) * fsc;
+    ff = max(min(ff, srate * 0.45), 20);
+    fg = tan($pi * ff / srate);
+    fa1 = 1 / (1 + fg * (fg + kf));
+    fa2 = fg * fa1;
+    fa3 = fg * fa2;
+    fic1 = fmst[2 * fidx];
+    fic2 = fmst[2 * fidx + 1];
+    fv3 = xin - fic2;
+    fv1 = fa1 * fic1 + fa2 * fv3;
+    fv2 = fic2 + fa2 * fic1 + fa3 * fv3;
+    fmst[2 * fidx] = 2 * fv1 - fic1;
+    fmst[2 * fidx + 1] = 2 * fv2 - fic2;
+    fo += fv1 * kf * fmt_gain[fidx];
+    fidx += 1;
+  );
+  fo *= 3;
+) : (
+  // 12 dB state variable filter (low pass, band pass, high pass, notch) and 24 dB high pass
+  g = tan($pi * fc / srate);
+  k = 2 * exp(-res * 3.7);               // resonance: Q from 0.5 up to about 20
+  a1 = 1 / (1 + g * (g + k));
+  a2 = g * a1;
+  a3 = g * a2;
+  v3 = xin - ic2;
+  v1 = a1 * ic1 + a2 * v3;
+  v2 = ic2 + a2 * ic1 + a3 * v3;
+  ic1 = 2 * v1 - ic1;
+  ic2 = 2 * v2 - ic2;
+  fo = (ft == 3) ? v2 : (ft == 4) ? v1 * k : (ft == 5) ? (xin - k * v1 - v2) : (ft == 7) ? (xin - k * v1) : 0;
+  (ft == 6) ? (
+    h1 = xin - k * v1 - v2;
+    v3b = h1 - ic2b;
+    v1b = a1 * ic1b + a2 * v3b;
+    v2b = ic2b + a2 * ic1b + a3 * v3b;
+    ic1b = 2 * v1b - ic1b;
+    ic2b = 2 * v2b - ic2b;
+    fo = h1 - k * v1b - v2b;
+  );
+);
+
+vout = fo * amp * gain;
+);
+
+wt_load_all();
+last_sig = calc_sig();
+last_vm = slider50;
+update_params();
+
+@slider
+(calc_sig() != last_sig) ? (
+  last_sig = calc_sig();
+  wt_load_all();
+);
+
+@block
+(calc_sig() != last_sig) ? (
+  last_sig = calc_sig();
+  wt_load_all();
+);
+update_params();
+(slider50 != last_vm) ? (
+  last_vm = slider50;
+  all_off();
+  vs[36] = 1;
+  vx = 1;
+  loop(NV - 1, vs[vx * 64 + 36] = 0; vx += 1; );
+);
+while (midirecv(mo, m1, m2, m3)) (
+  st = m1 & 240;
+  (st == 144 && m3 > 0) ? note_on(m2, m3);
+  ((st == 128) || (st == 144 && m3 == 0)) ? note_off(m2);
+  (st == 176) ? (
+    (m2 == bitecc) ? bite = m3 / 127;
+    ((slider14 == 1 || slider14 == 2) && m2 == bcc) ? breath_t = m3 / 127;
+    (m2 == 123 || m2 == 120) ? all_off();
+  );
+  (st == 224) ? bend = ((m3 * 128 + m2) - 8192) / 8192;
+  (st == 208 && slider14 == 3) ? breath_t = m2 / 127;   // channel aftertouch
+  (st == 160 && slider14 == 3) ? breath_t = m3 / 127;   // poly aftertouch
+);
+
+@sample
+// shared modulation
+lfo += slider21 / srate;
+(lfo >= 1) ? lfo -= 1;
+vdepth = (slider23 == 1) ? slider20 * bite : slider20;
+vib = sin(2 * $pi * lfo) * vdepth * 0.01;
+
+// breath (faster smoothing during punch)
+breath_s += (breath_t - breath_s) * ((pe_max > 0.02) ? bkf : bk);
+(slider14 == 0) ? (
+  bamp_b = 1;
+  bfil = 1;
+) : (
+  bamp_b = pow(breath_s, slider16);
+  bfil = breath_s;
+);
+
+// voices
+vsum = 0; nact = 0; pe_n = 0; vx = 0;
+loop(NV,
+  vs[vx * 64 + 36] ? (
+    load_voice(vx);
+    voice_run();
+    save_voice(vx);
+    vsum += vout;
+    nact += 1;
+    pe_n = max(pe_n, pe);
+    (poly_mode && !gate && env <= 0) ? vs[vx * 64 + 36] = 0;   // free a poly voice when it is silent
+  );
+  vx += 1;
+);
+pe_max = pe_n;
+vtarget = (nact > 1) ? 1 / sqrt(nact) : 1;
+vsc += (vtarget - vsc) * vsk;
+out = sat(vsum * vsc);
+spl0 = out;
+spl1 = out;
+
+scope[scope_pos] = out;
+scope_pos = (scope_pos + 1) & 1023;
+(abs(out) > meter_l) ? meter_l = abs(out) : meter_l *= meter_decay;
+
+@gfx 1040 543
+
+// All layout coordinates are in "design units" (1130 x 590) and scaled by z.
+
+// ---------- scaled drawing helpers ----------
+function Rct(x, y, w, h, fl_) ( gfx_rect(floor(ox + x * z), floor(oy + y * z), ceil(w * z), ceil(h * z), fl_); );
+function Lin(x1, y1, x2, y2) ( gfx_line(ox + x1 * z, oy + y1 * z, ox + x2 * z, oy + y2 * z, 1); );
+function Cir(x, y, r, fl_) ( gfx_circle(ox + x * z, oy + y * z, r * z, fl_, 1); );
+function Arc(x, y, r, a1, a2) ( gfx_arc(ox + x * z, oy + y * z, r * z, a1, a2, 1); );
+function Tri(x1, y1, x2, y2, x3, y3) ( gfx_triangle(ox + x1 * z, oy + y1 * z, ox + x2 * z, oy + y2 * z, ox + x3 * z, oy + y3 * z); );
+function Txt(str, x, y) ( gfx_x = ox + x * z; gfx_y = oy + y * z; gfx_drawstr(str); );
+function TxC(str, cx, y) local(tw, th)
+(
+  gfx_measurestr(str, tw, th);
+  gfx_x = ox + cx * z - tw * 0.5; gfx_y = oy + y * z;
+  gfx_drawstr(str);
+);
+
+// ---------- parameter helpers ----------
+function pn(k) ( plg[k] ? log(slider(k) / pmn[k]) / log(pmx[k] / pmn[k]) : (slider(k) - pmn[k]) / (pmx[k] - pmn[k]); );
+function pv(k, n) ( plg[k] ? pmn[k] * exp(n * log(pmx[k] / pmn[k])) : pmn[k] + n * (pmx[k] - pmn[k]); );
+
+function setp(k, v) local(m, stp)
+(
+  v = max(pmn[k], min(pmx[k], v));
+  stp = pst[k];
+  (stp > 0) ? v = pmn[k] + floor((v - pmn[k]) / stp + 0.5) * stp;
+  (slider(k) != v) ? (
+    slider(k) = v;
+    m = pow(2, k - 1);
+    sliderchange(m);
+    slider_automate(m);
+  );
+);
+
+function pal(c)
+(
+  c == 0 ? ( ar = 0.82; ag = 0.40; ab = 0.02; ) :
+  c == 1 ? ( ar = 0.05; ag = 0.45; ab = 0.72; ) :
+  c == 2 ? ( ar = 0.08; ag = 0.55; ab = 0.25; ) :
+  c == 3 ? ( ar = 0.47; ag = 0.24; ab = 0.78; ) :
+  c == 4 ? ( ar = 0.78; ag = 0.12; ab = 0.36; ) :
+  ( ar = 0.18; ag = 0.34; ab = 0.83; );
+);
+
+function panel(x, y, w, h, title, c)
+(
+  pal(c);
+  gfx_set(0, 0, 0, 0.06); Rct(x + 1, y + 2, w, h, 1);
+  gfx_set(0.94, 0.945, 0.955, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.72, 0.73, 0.77, 1); Rct(x, y, w, h, 0);
+  gfx_setfont(2);
+  gfx_set(ar, ag, ab, 1);
+  Txt(title, x + 10, y + 6);
+  gfx_set(ar, ag, ab, 0.45);
+  Rct(x + 10, y + 25, w - 20, 1.5, 1);
+);
+
+function enum_name(k, v, str)
+(
+  (k == 1 || k == 3) ? (
+    v < 7 ? strcpy(str, v == 0 ? "Saw" : v == 1 ? "Pulse" : v == 2 ? "Triangle" : v == 3 ? "Sine" : v == 4 ? "Supersaw" : v == 5 ? "Organ" : "Noise") :
+    wt_ok[v - 7] ? sprintf(str, "User %d: %s", v - 6, 110 + v - 7) : sprintf(str, "User %d (-)", v - 6);
+  ) :
+  k == 12 ? strcpy(str, v == 0 ? "Ladder 24 dB" : v == 1 ? "Ladder 18 dB" : v == 2 ? "Ladder 12 dB" : v == 3 ? "Low Pass 12 dB" : v == 4 ? "Band Pass" : v == 5 ? "High Pass 12 dB" : v == 6 ? "High Pass 24 dB" : v == 7 ? "Notch" : v == 8 ? "Comb" : "Formant (Vowel)") :
+  k == 14 ? strcpy(str, v == 0 ? "Off (gate)" : v == 1 ? "CC2 (Breath)" : v == 2 ? "CC11 (Expr.)" : "Aftertouch") :
+  k == 23 ? strcpy(str, v == 0 ? "Always on" : "Bite only") :
+  k == 27 ? strcpy(str, v == 0 ? "Velocity" : v == 1 ? "Breath" : "Velocity + Breath") :
+  k == 33 ? strcpy(str, v == 0 ? "CC1 (Mod)" : v == 1 ? "CC11" : "CC74") :
+  k == 44 ? strcpy(str, v == 0 ? "Add (Level)" : "Morph") :
+  k == 50 ? strcpy(str, v == 0 ? "Legato Mono" : "Legato Poly") :
+  strcpy(str, v == 0 ? "Off" : "On");
+);
+
+function st_name(s, str)
+(
+  strcpy(str, s == 0 ? "empty" : s == 1 ? "ok" : s == 2 ? "no WAV" : s == 3 ? "too short" : s == 4 ? "silent" : "not found");
+);
+
+// ---------- randomizer: only sound settings that suit wind controller playing ----------
+// Never touched: breath/bite setup, breath curve, octave, glide, bend range, vibrato control, volume,
+// voice mode, punch source/legato. Ranges are chosen so that the result stays playable:
+// the filter stays open enough, resonance stays below self-oscillation, attacks stay snappy.
+function rnd(a, b) ( a + rand(1) * (b - a); );
+function rndl(a, b) ( exp(log(a) + rand(1) * (log(b) - log(a))); );
+
+function rwave() local(w)
+(
+  w = floor(rand(1) * 9);                                  // 0..8
+  (w == 6) ? w = floor(rand(1) * 6);                       // no noise as an oscillator
+  (w >= 7 && !wt_ok[w - 7]) ? w = floor(rand(1) * 6);      // user waves only if loaded
+  w;
+);
+
+function randomize() local(k, t, ftp, sy, mo, w1, w2)
+(
+  k = 1;
+  loop(52, undo_buf[k] = slider(k); k += 1; );
+  undo_ok = 1;
+
+  // oscillators
+  w1 = rwave(); w2 = rwave();
+  mo = (rand(1) < 0.3);
+  (mo && w1 == w2) ? w2 = (w1 == 4) ? 0 : 4;
+  sy = (rand(1) < 0.25);
+  t = rand(1);
+  setp(1, w1); setp(3, w2);
+  setp(2, rnd(30, 70));
+  setp(4, rnd(0, 14));
+  setp(5, rnd(35, 80));
+  setp(6, sy ? (t < 0.3 ? 7 : t < 0.55 ? 5 : t < 0.8 ? 12 : 9)
+             : (t < 0.55 ? 0 : t < 0.7 ? 7 : t < 0.85 ? 12 : t < 0.93 ? -12 : 5));
+  setp(7, rnd(0, 55));
+  setp(8, rnd(6, 24));
+  setp(25, rnd(0, 7));
+  setp(42, sy); setp(43, rnd(4, 16));
+  setp(44, mo); setp(45, rnd(0, 30)); setp(46, rnd(30, 80)); setp(47, rnd(0, 30));
+
+  // filter: mostly ladder / low-pass types, sometimes comb or formant; never too dark, never self-oscillating
+  t = rand(1);
+  ftp = (t < 0.40) ? 0 : (t < 0.55) ? 1 : (t < 0.65) ? 2 : (t < 0.80) ? 3 : (t < 0.90) ? 8 : 9;
+  setp(12, ftp);
+  (ftp == 8) ? ( setp(10, rndl(250, 900)); setp(11, rnd(30, 65)); ) :
+  (ftp == 9) ? ( setp(10, rndl(600, 1100)); setp(11, rnd(20, 50)); ) :
+               ( setp(10, rndl(400, 3500)); setp(11, rnd(8, 55)); );
+  setp(13, rnd(1.2, 3.8));
+  setp(41, rnd(0, 40));
+  setp(48, rnd(0, 4)); setp(49, rnd(-2, 2));
+
+  // filter envelope, amplitude envelope, punch, vibrato
+  setp(36, rnd(0, 3.5)); setp(37, rnd(1, 30)); setp(38, rnd(80, 700)); setp(39, rnd(10, 70)); setp(40, rnd(60, 400));
+  setp(17, rnd(1, 25)); setp(18, rnd(60, 350));
+  setp(26, rnd(30, 80)); setp(28, rnd(40, 120)); setp(29, rnd(1, 3)); setp(30, 0); setp(31, rnd(0, 12));
+  setp(20, rnd(10, 35)); setp(21, rnd(4.5, 6.5));
+  setp(51, rnd(0, 6)); setp(52, rnd(0, 50));
+);
+
+function undo_params() local(k)
+(
+  undo_ok ? (
+    k = 1;
+    loop(52, (pmx[k] != pmn[k]) ? setp(k, undo_buf[k]); k += 1; );
+    undo_ok = 0;
+  );
+);
+
+function btn(x, y, w, h, label, en) local(hov)
+(
+  hov = mx >= x && mx < x + w && my >= y && my < y + h;
+  gfx_set((hov && en) ? 0.86 : 0.94, (hov && en) ? 0.91 : 0.945, (hov && en) ? 0.97 : 0.955, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Rct(x, y, w, h, 0);
+  gfx_setfont(2);
+  en ? gfx_set(0.04, 0.05, 0.08, 1) : gfx_set(0.62, 0.64, 0.68, 1);
+  TxC(label, x + w * 0.5, y + 6);
+  ret = mouse_click && hov && en;
+  ret ? mouse_click = 0;
+  ret;
+);
+
+function filter_hint(t, str)
+(
+  strcpy(str, t <= 2 ? "Classic ladder, low pass" : t == 3 ? "12 dB state-variable low pass" : t == 4 ? "12 dB band pass" :
+              t == 5 ? "12 dB high pass" : t == 6 ? "24 dB high pass (2 stages)" : t == 7 ? "Notch (band reject)" :
+              t == 8 ? "Comb: Cutoff = pitch, Reso = feedback" : "Vowel A-E-I-O-U; Cutoff shifts formants");
+);
+
+function knob(x, y, k, label, unit, dec) local(r, n, a, hov, d, i, v, ws, da)
+(
+  r = 17;
+  da = dim ? 0.4 : 1;
+  hov = sqr(mx - x) + sqr(my - y) <= sqr(r + 5);
+  (mouse_click && hov) ? (
+    (last_k == k && time_precise() - last_t < 0.3) ? (
+      setp(k, pdf[k]); drag_k = -1;
+    ) : (
+      drag_k = k; drag_y0 = my; drag_n0 = pn(k);
+    );
+    last_k = k; last_t = time_precise();
+    mouse_click = 0;
+  );
+  (drag_k == k) ? (
+    d = (drag_y0 - my) / 160 * ((mouse_cap & 8) ? 0.1 : 1);
+    setp(k, pv(k, min(1, max(0, drag_n0 + d))));
+  );
+  (hov && mouse_wheel != 0) ? (
+    ws = plg[k] ? 0.02 : (pst[k] > 0 ? pst[k] / (pmx[k] - pmn[k]) : 0.02);
+    setp(k, pv(k, min(1, max(0, pn(k) + (mouse_wheel > 0 ? 1 : -1) * ws))));
+    mouse_wheel = 0;
+  );
+  n = pn(k);
+  a = -2.35619 + 4.71238 * n;
+  gfx_set(0, 0, 0, 0.14); Cir(x, y + 2, r + 1, 1);
+  gfx_set(0.78, 0.79, 0.83, 1);
+  i = 0; loop(6, Arc(x, y, r + 3 + i * 0.5, -2.35619, 2.35619); i += 1; );
+  gfx_set(0.985, 0.985, 0.99, 1); Cir(x, y, r, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Cir(x, y, r, 0);
+  gfx_set(0.90, 0.91, 0.93, 1); Cir(x - 1, y - 1, r - 4, 1);
+  gfx_set(ar, ag, ab, ((hov || drag_k == k) ? 1 : 0.92) * da);
+  i = 0; loop(6, Arc(x, y, r + 3 + i * 0.5, -2.35619, a); i += 1; );
+  gfx_set(0.08, 0.09, 0.12, 1);
+  Cir(x + sin(a) * r * 0.65, y - cos(a) * r * 0.65, 2.6, 1);
+  gfx_setfont(4);
+  gfx_set(0.06, 0.07, 0.10, da);
+  TxC(label, x, y + r + 4);
+  v = slider(k);
+  (k == 48) ? strcpy(#kv, v < 0.5 ? "A" : v < 1.5 ? "E" : v < 2.5 ? "I" : v < 3.5 ? "O" : "U") :
+  dec == 0 ? sprintf(#kv, "%.0f%s", v, unit) :
+  dec == 1 ? sprintf(#kv, "%.1f%s", v, unit) : sprintf(#kv, "%.2f%s", v, unit);
+  gfx_set(ar, ag, ab, da);
+  TxC(#kv, x, y + r + 18);
+);
+
+function dd(x, y, w, h, k, cnt, label) local(hov, i, v, sel, tw, th)
+(
+  v = floor(slider(k) + 0.5);
+  hov = mx >= x && mx < x + w && my >= y && my < y + h;
+  gfx_setfont(4);
+  gfx_set(0.06, 0.07, 0.10, 1);
+  Txt(label, x, y - 15);
+  gfx_set(hov ? 0.90 : 1, hov ? 0.94 : 1, hov ? 0.98 : 1, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Rct(x, y, w, h, 0);
+  enum_name(k, v, #dn);
+  ((k == 1 || k == 3) && strlen(#dn) > 12) ? ( str_setlen(#dn, 10); strcat(#dn, ".."); );
+  gfx_setfont(1);
+  gfx_set(0.04, 0.05, 0.08, 1);
+  gfx_measurestr(#dn, tw, th);
+  gfx_x = ox + (x + 7) * z; gfx_y = oy + y * z + (h * z - th) * 0.5;
+  gfx_drawstr(#dn);
+  gfx_set(ar, ag, ab, 1);
+  Tri(x + w - 15, y + h * 0.5 - 3, x + w - 5, y + h * 0.5 - 3, x + w - 10, y + h * 0.5 + 3);
+  Rct(x, y + h - 2, w, 2, 1);
+  (mouse_click && hov) ? (
+    strcpy(#menu, "");
+    i = 0;
+    loop(cnt,
+      i > 0 ? strcat(#menu, "|");
+      v == i ? strcat(#menu, "!");
+      enum_name(k, i, #nm);
+      strcat(#menu, #nm);
+      i += 1;
+    );
+    gfx_x = ox + x * z; gfx_y = oy + (y + h) * z;
+    sel = gfx_showmenu(#menu);
+    sel > 0 ? setp(k, sel - 1);
+    mouse_click = 0;
+  );
+);
+
+// display of one user slot: shows the file chosen in the sliders at the top
+function slotbox(x, y, w, h, slot) local(tw, th, cr, cg, cb)
+(
+  gfx_setfont(4);
+  gfx_set(0.06, 0.07, 0.10, 1);
+  sprintf(#ll, "USER %d", slot + 1);
+  Txt(#ll, x, y - 15);
+  st_name(wt_st[slot], #ls);
+  cr = 0.40; cg = 0.42; cb = 0.46;
+  wt_ok[slot] ? ( cr = 0.08; cg = 0.50; cb = 0.22; ) : (wt_st[slot] != 0) ? ( cr = 0.75; cg = 0.15; cb = 0.15; );
+  gfx_set(cr, cg, cb, 1);
+  gfx_measurestr(#ls, tw, th);
+  gfx_x = ox + (x + w) * z - tw; gfx_y = oy + (y - 15) * z;
+  gfx_drawstr(#ls);
+  gfx_set(1, 1, 1, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Rct(x, y, w, h, 0);
+  (wt_st[slot] == 0) ? strcpy(#cn, "(empty)") : strcpy(#cn, 110 + slot);
+  (strlen(#cn) > 24) ? ( str_setlen(#cn, 22); strcat(#cn, ".."); );
+  gfx_setfont(1);
+  (wt_st[slot] == 0) ? gfx_set(0.50, 0.52, 0.56, 1) : gfx_set(0.04, 0.05, 0.08, 1);
+  gfx_measurestr(#cn, tw, th);
+  gfx_x = ox + (x + 7) * z; gfx_y = oy + y * z + (h * z - th) * 0.5;
+  gfx_drawstr(#cn);
+  gfx_set(ar, ag, ab, 1);
+  Rct(x, y + h - 2, w, 2, 1);
+);
+
+function wave_y(type, pw, t) local(ph, v, slot, tb, pos, i0)
+(
+  ph = t - floor(t);
+  type == 0 ? ( v = 2 * ph - 1; ) :
+  type == 1 ? ( v = ph < pw ? 1 : -1; ) :
+  type == 2 ? ( v = 4 * abs(ph - 0.5) - 1; ) :
+  type == 3 ? ( v = sin(2 * $pi * ph); ) :
+  type == 4 ? ( v = ((2 * (t * 0.96 - floor(t * 0.96)) - 1) + (2 * ph - 1) + (2 * (t * 1.04 - floor(t * 1.04)) - 1)) / 3 * 1.1; ) :
+  type == 5 ? ( v = (sin(2 * $pi * ph) + 0.5 * sin(4 * $pi * ph) + 0.25 * sin(8 * $pi * ph)) * 0.6; ) :
+  type == 6 ? ( v = max(-1, min(1, sin(t * 91.7) * sin(t * 57.3 + 1.3) * 1.3 + sin(t * 213.1) * 0.35)); ) : (
+    slot = type - 7;
+    wt_ok[slot] ? (
+      tb = wt_base + slot * NL * 2049;
+      pos = ph * 2048;
+      i0 = floor(pos);
+      v = tb[i0] + (tb[i0 + 1] - tb[i0]) * (pos - i0);
+    ) : ( v = sin(2 * $pi * ph); );
+  );
+  v;
+);
+
+function wavebox(x, y, w, h, type, pw) local(i, n, t, yv, px, py, xx, yy)
+(
+  gfx_set(1, 1, 1, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Rct(x, y, w, h, 0);
+  gfx_set(0.84, 0.85, 0.88, 1); Lin(x, y + h * 0.5, x + w, y + h * 0.5);
+  n = floor(w); i = 0;
+  loop(n + 1,
+    t = i / n * 2;
+    yv = wave_y(type, pw, t);
+    xx = x + i / n * w; yy = y + h * 0.5 - yv * h * 0.4;
+    (i > 0) ? (
+      gfx_set(ar, ag, ab, 1);
+      Lin(px, py, xx, yy);
+      Lin(px, py + 0.7, xx, yy + 0.7);
+      Lin(px, py - 0.7, xx, yy - 0.7);
+    );
+    px = xx; py = yy;
+    i += 1;
+  );
+);
+
+function scope_view(x, y, w, h) local(i, n, stt, tr, p, v, xx, yy, px, py, prev)
+(
+  gfx_set(1, 1, 1, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Rct(x, y, w, h, 0);
+  gfx_set(0.84, 0.85, 0.88, 1); Lin(x, y + h * 0.5, x + w, y + h * 0.5);
+  stt = (scope_pos - 900) & 1023;
+  tr = stt;
+  prev = scope[stt];
+  i = 0;
+  while (i < 400) (
+    p = (stt + i) & 1023;
+    v = scope[p];
+    (prev < 0 && v >= 0) ? ( tr = p; i = 400; );
+    prev = v;
+    i += 1;
+  );
+  n = floor(w) - 2; i = 0;
+  loop(n,
+    p = (tr + i * 2) & 1023;
+    v = max(-1, min(1, scope[p] * 1.5));
+    xx = x + 1 + i; yy = y + h * 0.5 - v * h * 0.45;
+    (i > 0) ? (
+      gfx_set(ar, ag, ab, 1);
+      Lin(px, py, xx, yy);
+      Lin(px, py + 0.7, xx, yy + 0.7);
+    );
+    px = xx; py = yy;
+    i += 1;
+  );
+);
+
+// shape of the filter envelope (attack, decay, sustain, release)
+function envgraph(x, y, w, h) local(ta, td, tr, th, tt, x0, x1, x2, x3, x4, yb, yt, ys)
+(
+  gfx_set(1, 1, 1, 1); Rct(x, y, w, h, 1);
+  gfx_set(0.45, 0.46, 0.50, 1); Rct(x, y, w, h, 0);
+  ta = log(1 + slider37); td = log(1 + slider38); tr = log(1 + slider40); th = 2.2;
+  tt = ta + td + th + tr;
+  x0 = x + 5;
+  x1 = x0 + ta / tt * (w - 10);
+  x2 = x1 + td / tt * (w - 10);
+  x3 = x2 + th / tt * (w - 10);
+  x4 = x3 + tr / tt * (w - 10);
+  yb = y + h - 5; yt = y + 5;
+  ys = yb - (yb - yt) * slider39 / 100;
+  gfx_set(0.84, 0.85, 0.88, 1);
+  Lin(x1, yt, x1, yb); Lin(x2, ys, x2, yb); Lin(x3, ys, x3, yb);
+  gfx_set(ar, ag, ab, 1);
+  Lin(x0, yb, x1, yt); Lin(x1, yt, x2, ys); Lin(x2, ys, x3, ys); Lin(x3, ys, x4, yb);
+  Lin(x0, yb + 0.7, x1, yt + 0.7); Lin(x1, yt + 0.7, x2, ys + 0.7); Lin(x2, ys + 0.7, x3, ys + 0.7); Lin(x3, ys + 0.7, x4, yb + 0.7);
+);
+
+// ---------- scale + mouse ----------
+z = max(0.4, min(gfx_w / 1130, gfx_h / 590));
+ox = floor((gfx_w - 1130 * z) * 0.5);
+oy = floor((gfx_h - 590 * z) * 0.5);
+mx = (mouse_x - ox) / z;
+my = (mouse_y - oy) / z;
+
+mouse_down = mouse_cap & 1;
+mouse_click = mouse_down && !mouse_prev;
+!mouse_down ? drag_k = -1;
+
+(abs(z - last_z) > 0.004) ? (
+  gfx_setfont(1, "Arial", floor(13 * z + 0.5), 'b');    // dropdown text
+  gfx_setfont(2, "Arial", floor(14 * z + 0.5), 'b');    // panel titles
+  gfx_setfont(3, "Arial", floor(30 * z + 0.5), 'b');    // logo
+  gfx_setfont(4, "Arial", floor(11.5 * z + 0.5), 'b');  // labels, values
+  last_z = z;
+);
+
+// ---------- background + header ----------
+gfx_set(1, 1, 1, 1);
+gfx_rect(0, 0, gfx_w, gfx_h, 1);
+
+pal(0);
+gfx_setfont(3);
+gfx_set(ar, ag, ab, 1);
+Txt("EWI", 14, 6);
+gfx_x += 8 * z;
+gfx_set(0.08, 0.09, 0.12, 1);
+gfx_drawstr("WAV LOADER SYNTH");
+gfx_setfont(4);
+gfx_set(0.20, 0.22, 0.26, 1);
+Txt("mono / poly  |  breath + bite  |  ladder filter  |  sync  |  morph  |  punch", 16, 36);
+
+btn(520, 10, 150, 28, "RANDOMIZE", 1) ? randomize();
+btn(680, 10, 90, 28, "UNDO", undo_ok) ? undo_params();
+gfx_setfont(4); gfx_set(0.20, 0.22, 0.26, 1);
+Txt("Keeps breath/bite setup, volume and voice mode.", 520, 42);
+
+gfx_setfont(4);
+gfx_set(0.06, 0.07, 0.10, 1);
+Txt("LEVEL", 906, 3);
+gfx_set(0.88, 0.89, 0.91, 1); Rct(906, 18, 216, 14, 1);
+lvl = max(0, min(1, sqrt(meter_l)));
+gfx_set(0.20 + 0.7 * lvl, 0.65 - 0.35 * lvl, 0.35 - 0.2 * lvl, 1); Rct(906, 18, 216 * lvl, 14, 1);
+gfx_set(0.45, 0.46, 0.50, 1); Rct(906, 18, 216, 14, 0);
+
+// ---------- row 1: user waves, oscillators, mix, sync ----------
+panel(10, 50, 216, 160, "USER WAVES", 2);
+slotbox(20, 96, 196, 24, 0);
+slotbox(20, 146, 196, 24, 1);
+gfx_setfont(4); gfx_set(0.06, 0.07, 0.10, 1);
+Txt("Pick files with the 2 sliders above.", 20, 180);
+
+panel(234, 50, 216, 160, "OSCILLATOR 1", 0);
+wavebox(244, 82, 76, 44, slider1, slider2 / 100);
+dd(328, 100, 112, 24, 1, 9, "WAVEFORM");
+dim = !(slider1 == 1 || slider3 == 1);
+knob(272, 156, 2, "WIDTH", "%", 0);
+dim = 0;
+knob(342, 156, 9, "OCTAVE", "", 0);
+dim = !(slider1 == 4 || slider3 == 4);
+knob(412, 156, 8, "SPREAD", " ct", 1);
+dim = 0;
+
+panel(458, 50, 216, 160, "OSCILLATOR 2", 1);
+wavebox(468, 82, 76, 44, slider3, slider2 / 100);
+dd(552, 100, 112, 24, 3, 9, "WAVEFORM");
+knob(496, 156, 4, "DETUNE", " ct", 1);
+dim = (slider44 == 1);
+knob(566, 156, 5, "LEVEL", "%", 0);
+dim = 0;
+knob(636, 156, 6, "INTERVAL", " st", 0);
+
+panel(682, 50, 216, 160, "OSC MIX / MORPH", 3);
+dd(692, 100, 196, 24, 44, 2, "MIX MODE");
+dim = (slider44 == 0);
+knob(720, 156, 45, "MORPH", "%", 0);
+knob(790, 156, 46, "BR>MORPH", "%", 0);
+knob(860, 156, 47, "BITE>MORPH", "%", 0);
+dim = 0;
+
+panel(906, 50, 216, 160, "SYNC / SUB / NOISE", 4);
+dd(916, 100, 196, 24, 42, 2, "HARD SYNC (OSC 2 FOLLOWS OSC 1)");
+dim = (slider42 == 0);
+knob(944, 156, 43, "SWEEP", " st", 1);
+dim = 0;
+knob(1014, 156, 7, "SUB", "%", 0);
+knob(1084, 156, 25, "NOISE", "%", 1);
+
+// ---------- row 2: filter, filter envelope, breath/bite, amp envelope ----------
+panel(10, 218, 440, 160, "FILTER", 5);
+dd(20, 264, 150, 24, 12, 10, "TYPE");
+filter_hint(slider12, #fh);
+gfx_setfont(4); gfx_set(0.20, 0.22, 0.26, 1);
+Txt(#fh, 182, 270);
+knob(50, 326, 10, "CUTOFF", " Hz", 0);
+knob(122, 326, 11, "RESONANCE", "%", 0);
+knob(194, 326, 41, "DRIVE", "%", 0);
+knob(266, 326, 13, "BR>CUTOFF", " oct", 1);
+dim = (slider12 != 9);
+knob(338, 326, 48, "VOWEL", "", 2);
+knob(410, 326, 49, "BR>VOWEL", "", 1);
+dim = 0;
+
+panel(458, 218, 440, 160, "FILTER ENVELOPE", 1);
+envgraph(468, 252, 420, 44);
+knob(502, 326, 36, "AMOUNT", " oct", 1);
+knob(590, 326, 37, "ATTACK", " ms", 0);
+knob(678, 326, 38, "DECAY", " ms", 0);
+knob(766, 326, 39, "SUSTAIN", "%", 0);
+knob(854, 326, 40, "RELEASE", " ms", 0);
+
+panel(906, 218, 216, 160, "BREATH / BITE", 4);
+dd(916, 264, 118, 24, 14, 4, "BREATH SOURCE");
+dd(916, 314, 118, 24, 33, 3, "BITE SOURCE");
+knob(1074, 292, 16, "CURVE", "", 2);
+
+// ---------- row 3: punch, amp envelope, vibrato, output ----------
+panel(10, 386, 440, 160, "PUNCH  (snappy attack)", 0);
+dd(20, 432, 170, 24, 27, 3, "PUNCH SOURCE");
+dd(210, 432, 130, 24, 32, 2, "RETRIGGER ON LEGATO");
+knob(54, 492, 26, "AMOUNT", "%", 0);
+knob(142, 492, 28, "TIME", " ms", 0);
+knob(230, 492, 29, ">CUTOFF", " oct", 1);
+knob(318, 492, 30, ">PITCH", " st", 2);
+knob(406, 492, 31, ">NOISE", "%", 0);
+
+panel(458, 386, 216, 160, "AMP ENVELOPE / GLIDE", 5);
+dd(468, 432, 196, 24, 50, 2, "VOICE MODE");
+knob(496, 492, 17, "ATTACK", " ms", 0);
+knob(566, 492, 18, "RELEASE", " ms", 0);
+knob(636, 492, 19, "GLIDE", " ms", 0);
+
+panel(682, 386, 216, 160, "VIBRATO / BEND", 3);
+dd(692, 432, 196, 24, 23, 2, "VIBRATO CONTROL");
+knob(720, 492, 20, "DEPTH", " ct", 0);
+knob(790, 492, 21, "RATE", " Hz", 1);
+knob(860, 492, 22, "BEND", " st", 0);
+
+panel(906, 386, 216, 160, "ANALOG / OUTPUT", 2);
+scope_view(916, 418, 196, 38);
+knob(944, 492, 51, "DRIFT", " ct", 1);
+knob(1014, 492, 52, "KEY FOLLOW", "%", 0);
+knob(1084, 492, 24, "VOLUME", " dB", 1);
+
+// ---------- footer ----------
+gfx_setfont(4); gfx_set(0.06, 0.07, 0.10, 1);
+Txt("WAV files go in: <REAPER resource path>/Data/EWI_Waves/   (REAPER: Options > Show REAPER resource path)", 12, 553);
+gfx_set(0.20, 0.22, 0.26, 1);
+Txt("New files appear in the slot lists after the plugin has been reloaded.", 12, 568);
+
+mouse_prev = mouse_down;
+mouse_wheel = 0;

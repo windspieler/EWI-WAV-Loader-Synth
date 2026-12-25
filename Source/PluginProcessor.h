@@ -1,0 +1,58 @@
+#pragma once
+#include <JuceHeader.h>
+#include "Engine.h"
+#include <mutex>
+#include <atomic>
+
+class EwiProcessor final : public juce::AudioProcessor {
+public:
+    EwiProcessor();
+    ~EwiProcessor() override = default;
+    void prepareToPlay(double,int) override;
+    void releaseResources() override { engine.allOff(); }
+    void processBlock(juce::AudioBuffer<float>&,juce::MidiBuffer&) override;
+    bool isBusesLayoutSupported(const BusesLayout&) const override;
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 2.0; }
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram(int) override {}
+    const juce::String getProgramName(int) override { return {}; }
+    void changeProgramName(int,const juce::String&) override {}
+    void getStateInformation(juce::MemoryBlock&) override;
+    void setStateInformation(const void*,int) override;
+
+    juce::AudioProcessorValueTreeState state;
+    static juce::String id(int k){ return "p"+juce::String(k); }
+    double get(int k) const;
+    void set(int k,double value);
+    juce::String loadWave(int slot,const juce::File&);
+    void clearWave(int slot);
+    juce::String waveName(int slot) const;
+    bool waveLoaded(int slot) const;
+    double preview(int type,double phase) const;
+    void randomize();
+    void undoRandom();
+    bool canUndo() const { return undoValid; }
+    std::atomic<float> level{0};
+    std::array<std::atomic<float>,1024> scope{};
+    std::atomic<int> scopePos{0};
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout layout();
+    ewi::Engine engine;
+    std::array<std::atomic<float>*,53> raw{};
+    mutable std::mutex waveMutex;
+    std::array<ewi::Wave,2> storedWaves{};
+    std::array<juce::String,2> names{};
+    bool changed=true;
+    int scopeWrite=0;
+    bool undoValid=false;
+    ewi::Values undoValues{};
+    juce::Random rng;
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EwiProcessor)
+};

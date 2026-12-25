@@ -1,0 +1,145 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+#include <cstring>
+
+using namespace juce;
+AudioProcessorValueTreeState::ParameterLayout EwiProcessor::layout(){
+    AudioProcessorValueTreeState::ParameterLayout l;
+    for(auto d:ewi::parameters){
+        ParameterID pid{id(d.id),1};
+        if(*d.choices){
+            auto choices=StringArray::fromTokens(d.choices,"|","");
+            l.add(std::make_unique<AudioParameterChoice>(pid,d.name,choices,int(d.initial)));
+        }else{
+            NormalisableRange<float> r(float(d.min),float(d.max),float(d.step));
+            if(d.id==10){
+                r=NormalisableRange<float>(float(d.min),float(d.max),
+                    [](float a,float b,float n){return a*std::pow(b/a,n);},
+                    [](float a,float b,float v){return std::log(v/a)/std::log(b/a);},
+                    [](float a,float b,float v){return std::clamp(std::round(v),a,b);});
+            }
+            l.add(std::make_unique<AudioParameterFloat>(pid,d.name,r,float(d.initial)));
+        }
+    }
+    return l;
+}
+EwiProcessor::EwiProcessor():AudioProcessor(BusesProperties().withOutput("Output",AudioChannelSet::stereo(),true)),
+ state(*this,nullptr,"EWI_PARAMS",layout()){
+    for(auto d:ewi::parameters)raw[d.id]=state.getRawParameterValue(id(d.id));
+    for(auto& x:scope)x.store(0,std::memory_order_relaxed);
+}
+bool EwiProcessor::isBusesLayoutSupported(const BusesLayout& l)const{
+    return l.inputBuses.isEmpty() && (l.getMainOutputChannelSet()==AudioChannelSet::stereo()||l.getMainOutputChannelSet()==AudioChannelSet::mono());
+}
+double EwiProcessor::get(int k)const{return raw[k]?raw[k]->load():0;}
+void EwiProcessor::set(int k,double v){
+    if(auto* param=state.getParameter(id(k))){
+        param->beginChangeGesture();param->setValueNotifyingHost(param->convertTo0to1(float(v)));param->endChangeGesture();
+    }
+}
+void EwiProcessor::prepareToPlay(double sr,int){
+    engine.prepare(sr);scopeWrite=0;scopePos.store(0);level.store(0);
+    for(auto& x:scope)x.store(0,std::memory_order_relaxed);
+    const std::lock_guard<std::mutex> lock(waveMutex);engine.waves=storedWaves;changed=false;
+}
+void EwiProcessor::processBlock(AudioBuffer<float>& buffer,MidiBuffer& midi){
+    ScopedNoDenormals noDenormals;
+    buffer.clear();
+    {std::unique_lock<std::mutex> lock(waveMutex,std::try_to_lock);if(lock.owns_lock()&&changed){engine.waves=storedWaves;changed=false;}}
+    ewi::Values v{};for(auto d:ewi::parameters)v[d.id]=raw[d.id]->load(std::memory_order_relaxed);
+    engine.setParameters(v);
+    int pos=0,ns=buffer.getNumSamples();auto channels=buffer.getArrayOfWritePointers();int num=buffer.getNumChannels();
+    auto render=[&](int end){for(;pos<end;pos++){float s=engine.sample();for(int ch=0;ch<num;ch++)channels[ch][pos]=s;
+        scope[scopeWrite].store(s,std::memory_order_relaxed);scopeWrite=(scopeWrite+1)&1023;}};
+    for(const auto meta:midi){
+        render(std::clamp(meta.samplePosition,0,ns));
+        const auto* d=meta.data;
+        if(meta.numBytes>=2&&d[0]>=0x80&&d[0]<0xf0)engine.midi(int(d[0]),int(d[1])&127,meta.numBytes>2?int(d[2])&127:0);
+    }
+    render(ns);scopePos.store(scopeWrite,std::memory_order_relaxed);level.store(float(engine.meter),std::memory_order_relaxed);midi.clear();
+}
+String EwiProcessor::loadWave(int slot,const File& file){
+    if(slot<0||slot>=2)return "Invalid slot";
+    if(!file.hasFileExtension("wav"))return "Please choose a WAV file.";
+    WavAudioFormat format;
+    auto stream=file.createInputStream();if(!stream)return "Cannot open this WAV file.";
+    std::unique_ptr<AudioFormatReader> reader(format.createReaderFor(stream.release(),true));
+    if(!reader||reader->numChannels<1)return "Cannot read this WAV file.";
+    int n=int(std::min<juce::int64>(reader->lengthInSamples,262144/int(reader->numChannels)));
+    if(n<16)return "WAV is too short (minimum 16 frames).";
+    AudioBuffer<float> data(1,n);
+    if(!reader->read(&data,0,n,0,true,false))return "Could not read the WAV samples.";
+    auto w=ewi::Wave::fromSamples(data.getReadPointer(0),n);
+    if(!w.loaded)return "WAV is silent or has no usable AC signal.";
+    {const std::lock_guard<std::mutex> lock(waveMutex);storedWaves[slot]=std::move(w);names[slot]=file.getFileNameWithoutExtension();changed=true;}
+    return {};
+}
+void EwiProcessor::clearWave(int slot){
+    if(slot<0||slot>=2)return;
+    const std::lock_guard<std::mutex> lock(waveMutex);storedWaves[slot]={};names[slot]=String();changed=true;
+}
+String EwiProcessor::waveName(int slot)const{const std::lock_guard<std::mutex> l(waveMutex);return names[slot];}
+bool EwiProcessor::waveLoaded(int slot)const{const std::lock_guard<std::mutex> l(waveMutex);return storedWaves[slot].loaded;}
+double EwiProcessor::preview(int type,double t)const{
+    double ph=t-std::floor(t),pw=get(2)/100;
+    switch(type){
+        case 0:return 2*ph-1;case 1:return ph<pw?1:-1;case 2:return 4*std::abs(ph-.5)-1;
+        case 3:return std::sin(2*ewi::pi*ph);
+        case 4:{auto saw=[](double q){return 2*(q-std::floor(q))-1;};return (saw(t*.96)+saw(t)+saw(t*1.04))/3*1.1;}
+        case 5:return (std::sin(2*ewi::pi*ph)+.5*std::sin(4*ewi::pi*ph)+.25*std::sin(8*ewi::pi*ph))*.6;
+        case 6:return ewi::clamp(std::sin(t*91.7)*std::sin(t*57.3+1.3)*1.3+std::sin(t*213.1)*.35,-1,1);
+        case 7:case 8:{const std::lock_guard<std::mutex> lock(waveMutex);return storedWaves[type-7].read(ph,0);}
+        default:return 0;
+    }
+}
+void EwiProcessor::getStateInformation(MemoryBlock& dest){
+    auto tree=state.copyState();ValueTree waves("USER_WAVES");
+    {const std::lock_guard<std::mutex> lock(waveMutex);
+        for(int i=0;i<2;i++)if(storedWaves[i].loaded){
+            ValueTree t("WAVE");t.setProperty("slot",i,nullptr);t.setProperty("name",names[i],nullptr);
+            // Serialize portable text base64 of little-endian 32-bit floats (Windows x64 and common desktop platforms).
+            MemoryBlock b(storedWaves[i].cycle.data(),sizeof(ewi::Cycle));
+            t.setProperty("data",b.toBase64Encoding(),nullptr);waves.appendChild(t,nullptr);
+        }
+    }
+    tree.appendChild(waves,nullptr);if(auto xml=tree.createXml())copyXmlToBinary(*xml,dest);
+}
+void EwiProcessor::setStateInformation(const void* data,int bytes){
+    if(auto xml=getXmlFromBinary(data,bytes)){
+        auto tree=ValueTree::fromXml(*xml);if(!tree.hasType("EWI_PARAMS"))return;
+        auto wt=tree.getChildWithName("USER_WAVES");
+        std::array<ewi::Wave,2> w{};std::array<String,2> n{};
+        if(wt.isValid()){
+            for(int j=0;j<wt.getNumChildren();j++){
+                auto t=wt.getChild(j);if(!t.hasType("WAVE"))continue;int i=int(t.getProperty("slot",-1));if(i<0||i>1)continue;
+                MemoryBlock b;auto encoded=t.getProperty("data").toString();
+                if(encoded.length()>20000||!b.fromBase64Encoding(encoded)||b.getSize()!=sizeof(ewi::Cycle))continue;
+                ewi::Cycle c{};std::memcpy(c.data(),b.getData(),sizeof(c));w[i]=ewi::Wave::fromCycle(c);if(w[i].loaded)n[i]=t.getProperty("name").toString();
+            }
+            tree.removeChild(wt,nullptr);
+        }
+        state.replaceState(tree);
+        {const std::lock_guard<std::mutex> lock(waveMutex);storedWaves=std::move(w);names=std::move(n);changed=true;}
+    }
+}
+void EwiProcessor::randomize(){
+    for(auto d:ewi::parameters)undoValues[d.id]=get(d.id);
+    undoValid=true;
+    auto r=[&](){return rng.nextDouble();};
+    auto rnd=[&](double a,double b){return a+r()*(b-a);};
+    auto rndl=[&](double a,double b){return std::exp(std::log(a)+r()*(std::log(b)-std::log(a)));};
+    auto rw=[&](){int w=int(r()*9);if(w==6||(w>=7&&!waveLoaded(w-7)))w=int(r()*6);return w;};
+    int w1=rw(),w2=rw();bool mo=r()<.3,sy=r()<.25;if(mo&&w1==w2)w2=w1==4?0:4;double t=r();
+    set(1,w1);set(3,w2);set(2,rnd(30,70));set(4,rnd(0,14));set(5,rnd(35,80));
+    set(6,sy?(t<.3?7:t<.55?5:t<.8?12:9):(t<.55?0:t<.7?7:t<.85?12:t<.93?-12:5));
+    set(7,rnd(0,55));set(8,rnd(6,24));set(25,rnd(0,7));set(42,sy);set(43,rnd(4,16));
+    set(44,mo);set(45,rnd(0,30));set(46,rnd(30,80));set(47,rnd(0,30));
+    t=r();int f=t<.4?0:t<.55?1:t<.65?2:t<.8?3:t<.9?8:9;set(12,f);
+    set(10,f==8?rndl(250,900):f==9?rndl(600,1100):rndl(400,3500));
+    set(11,f==8?rnd(30,65):f==9?rnd(20,50):rnd(8,55));set(13,rnd(1.2,3.8));set(41,rnd(0,40));set(48,rnd(0,4));set(49,rnd(-2,2));
+    set(36,rnd(0,3.5));set(37,rnd(1,30));set(38,rnd(80,700));set(39,rnd(10,70));set(40,rnd(60,400));set(17,rnd(1,25));set(18,rnd(60,350));
+    set(26,rnd(30,80));set(28,rnd(40,120));set(29,rnd(1,3));set(30,0);set(31,rnd(0,12));set(20,rnd(10,35));set(21,rnd(4.5,6.5));set(51,rnd(0,6));set(52,rnd(0,50));
+}
+void EwiProcessor::undoRandom(){if(undoValid){for(auto d:ewi::parameters)set(d.id,undoValues[d.id]);undoValid=false;}}
+AudioProcessorEditor* EwiProcessor::createEditor(){return new EwiEditor(*this);}
+AudioProcessor* JUCE_CALLTYPE createPluginFilter(){return new EwiProcessor();}
