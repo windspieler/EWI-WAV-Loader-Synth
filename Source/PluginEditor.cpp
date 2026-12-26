@@ -17,7 +17,7 @@ constexpr Panel panels[]={
 class KnobLook : public LookAndFeel_V4 {
 public:
     KnobLook(){
-        setColour(Slider::textBoxTextColourId,ink);
+        setColour(Slider::textBoxTextColourId,Colours::black);
         setColour(Slider::textBoxOutlineColourId,Colours::transparentBlack);
         setColour(Slider::textBoxBackgroundColourId,Colours::transparentBlack);
         setColour(ComboBox::backgroundColourId,Colours::white);
@@ -32,6 +32,14 @@ public:
         setColour(TextButton::textColourOffId,ink);
         setColour(TextButton::buttonOnColourId,Colour(0xffd7e5f7));
         setColour(TextButton::textColourOnId,ink);
+    }
+    Label* createSliderTextBox(Slider& slider) override {
+        auto* box=LookAndFeel_V4::createSliderTextBox(slider);
+        box->setColour(Label::textColourId,Colours::black);
+        box->setColour(Label::textWhenEditingColourId,Colours::black);
+        box->setColour(Label::backgroundWhenEditingColourId,Colours::white);
+        box->setColour(TextEditor::textColourId,Colours::black);
+        return box;
     }
     void drawRotarySlider(Graphics& g,int x,int y,int width,int height,float pos,float start,float end,Slider& s)override{
         const float cx=x+width*.5f,cy=y+height*.5f,r=std::min(width,height)*.5f-3;
@@ -156,6 +164,7 @@ private:
     }
     void knob(int id,int cx,int cy,int c,const char* caption){
         auto s=std::make_unique<Slider>();auto* p=ewi::definition(id);
+        s->setColour(Slider::textBoxTextColourId,Colours::black);
         s->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);s->setTextBoxStyle(Slider::TextBoxBelow,false,66,15);
         s->setDoubleClickReturnValue(true,p->initial);s->setRotaryParameters(MathConstants<float>::pi*1.25f,MathConstants<float>::pi*2.75f,true);
         s->setColour(Slider::rotarySliderFillColourId,colours[c]);s->setTooltip(p->name);
