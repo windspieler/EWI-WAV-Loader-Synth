@@ -1,0 +1,23 @@
+EWI WAV Loader Synth – Update 0.2.0
+
+GitHub: vorhandenes Repository öffnen, Code > Add file > Upload files.
+ZIP entpacken und Source, Tests, Original und CMakeLists.txt aus dem
+entpackten Ordner auf der obersten Repository-Ebene hochladen.
+Commit changes bestätigen. Der bestehende .github-Workflow bleibt unverändert.
+Actions > Build Windows VST3 > Run workflow (main).
+Nach erfolgreichem Build das Artifact herunterladen, entpacken und das
+bisherige VST3-Paket bei geschlossenem REAPER ersetzen. Vorher sichern.
+
+Neu: Wah, 20 Factory Presets, 32 User-Slots, STORE/NAME, Preset-Navigation,
+12 eingebettete WAV-Wellenformen (Load WAV 1/2 öffnet Auswahl samt Import).
+User-Slots speichern Klangparameter im Plugin-/Projektzustand, nicht global.
+Die beiden WAV-Slots sind wie im JSFX gemeinsam für alle Presets; sie werden
+im Plugin-/Projektzustand gespeichert, nicht separat pro User-Preset.
+Factory Presets verwenden keine bestimmten externen WAV-Dateien.
+Breath Source, Pitch Bend Range, Output Volume und Bite Source bleiben beim
+Presetwechsel unverändert. Die Preset-Leiste befindet sich unten.
+
+Plugin-Kennung unverändert; die Filterauswahl hat einen zusätzlichen Wert,
+daher alte Filter-Automationskurven und alte Projekte vor Verwendung prüfen.
+DSP-Tests unter Linux erfolgreich. JUCE-Plugin, Windows-Build, GUI,
+Preset-Serialisierung und DAW-Kompatibilität noch nicht praktisch getestet.

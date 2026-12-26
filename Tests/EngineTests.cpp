@@ -1,4 +1,6 @@
 #include "Engine.h"
+#include "Presets.h"
+#include "BuiltInWaves.h"
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -25,6 +27,14 @@ int main(){
         check(!Wave::fromCycle({}).loaded,"silent wave accepted");check(!Wave::fromSamples(cycle.data(),15).loaded,"short WAV accepted");
         double high=0;for(int i=0;i<N;i++)high+=wave.tables[9][i]*std::sin(2*pi*7*i/N);check(std::abs(high/N)<1e-6,"mip harmonic removal");
         Engine e;e.waves[0]=wave;e.waves[1]=wave;
+        for(int i=0;i<12;i++){
+            std::array<float,2048> samples{};for(int j=0;j<2048;j++)samples[j]=waveData[i][j]/32768.f;
+            check(Wave::fromSamples(samples.data(),2048).loaded,"embedded wave rejected");
+        }
+        for(int i=0;i<20;i++){
+            auto q=factory(i);for(auto d:parameters)check(q[d.id]>=d.min&&q[d.id]<=d.max,"factory preset out of range");
+            e.prepare(48000);q[14]=0;e.setParameters(q);e.midi(0x90,60,100);check(rms(e,24000)>1e-5,"silent factory preset");
+        }
         for(double sr:{44100.,48000.,96000.}){
             e.prepare(sr);
             auto p=clean();e.setParameters(p);e.midi(0x90,69,100);check(rms(e,2000)<1e-7,"no-breath note audible");
@@ -40,13 +50,13 @@ int main(){
             p[14]=0;p[50]=1;e.prepare(sr);e.setParameters(p);for(int i=0;i<6;i++)e.midi(0x90,48+i*3,90);
             check(rms(e,int(sr*.08))>.03,"polyphonic output missing");e.midi(0xb0,123,0);rms(e,int(sr*.1));check(rms(e,500)<1e-7,"poly all notes off failed");
             // Stress every waveform combination (paired cyclically), every filter, poly/mono, sync & morph.
-            for(int ft=0;ft<10;ft++)for(int w=0;w<9;w++)for(int mode=0;mode<2;mode++){
+            for(int ft=0;ft<11;ft++)for(int w=0;w<9;w++)for(int mode=0;mode<2;mode++){
                 e.prepare(sr);auto q=defaults();q[1]=w;q[3]=(w+3)%9;q[12]=ft;q[14]=0;q[42]=mode;q[44]=mode;q[50]=mode;q[11]=80;q[41]=50;q[48]=2.4;e.setParameters(q);
                 e.midi(0x90,36,110);if(mode)e.midi(0x90,61,100);
                 check(rms(e,4000)>1e-5,"silent filter/wave case");e.midi(0xb0,123,0);rms(e,int(sr*.15));check(rms(e,200)<1e-7,"stress release not silent");
             }
         }
-        std::cout<<"PASS: 49 parameters; 3 sample rates; CC2, CC11, channel/poly pressure, pitch bend, mono legato, six voices, all-notes-off, WAV mipmaps, 540 oscillator/filter/mode cases.\n";
+        std::cout<<"PASS: 49 parameters; 3 sample rates; CC2, CC11, channel/poly pressure, pitch bend, mono legato, six voices, all-notes-off, WAV mipmaps, 594 oscillator/filter/mode cases; 20 factory presets; 12 embedded waves.\n";
         return 0;
     }catch(const std::exception& ex){std::cerr<<"FAIL: "<<ex.what()<<"\n";return 1;}
 }

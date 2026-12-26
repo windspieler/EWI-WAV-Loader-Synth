@@ -15,7 +15,7 @@ inline constexpr Parameter parameters[] = {
   {9, "Octave", -2, 2, 1, 0, ""},
   {10, "Filter Cutoff (Hz)", 80, 12000, 1, 800, ""},
   {11, "Filter Resonance (%)", 0, 100, 1, 35, ""},
-  {12, "Filter Type", 0, 9, 1, 0, "Ladder 24 dB|Ladder 18 dB|Ladder 12 dB|Low Pass 12 dB|Band Pass|High Pass 12 dB|High Pass 24 dB|Notch|Comb|Formant (Vowel)"},
+  {12, "Filter Type", 0, 10, 1, 0, "Ladder 24 dB|Ladder 18 dB|Ladder 12 dB|Low Pass 12 dB|Band Pass|High Pass 12 dB|High Pass 24 dB|Notch|Comb|Formant (Vowel)|Wah"},
   {13, "Breath to Cutoff (octaves)", 0, 6, 0.1, 2.5, ""},
   {14, "Breath Source", 0, 3, 1, 1, "Off (gate only)|CC2 (Breath)|CC11 (Expression)|Aftertouch"},
   {16, "Breath Curve", 0.5, 3, 0.05, 1.5, ""},

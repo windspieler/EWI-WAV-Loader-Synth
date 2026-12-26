@@ -228,8 +228,8 @@ private:
             double vp=clamp(p[48]+p[49]*bfil,0,4);int vi=std::min(int(vp),3);double fr=vp-vi,k=.5-.42*res;
             for(int i=0;i<3;i++){double f=clamp((freqs[vi][i]*(1-fr)+freqs[vi+1][i]*fr)*fc/800,20,sr*.45);fo+=svf(xin,f,k,sr,v.form[i])[0]*k*gains[i];}fo*=3;
         }else{
-            double k=2*std::exp(-res*3.7);auto a=svf(xin,fc,k,sr,v.svf);double h=xin-k*a[0]-a[1];
-            switch(ft){case 3:fo=a[1];break;case 4:fo=a[0]*k;break;case 5:fo=h;break;case 6:{auto b=svf(h,fc,k,sr,v.svfb);fo=h-k*b[0]-b[1];break;}case 7:fo=xin-k*a[0];break;}
+            double k=ft==10?.75*std::exp(-res*1.8):2*std::exp(-res*3.7);auto a=svf(xin,fc,k,sr,v.svf);double h=xin-k*a[0]-a[1];
+            switch(ft){case 3:fo=a[1];break;case 4:fo=a[0]*k;break;case 5:fo=h;break;case 6:{auto b=svf(h,fc,k,sr,v.svfb);fo=h-k*b[0]-b[1];break;}case 7:fo=xin-k*a[0];break;case 10:fo=a[0]*k*1.5+a[1]*.3;break;}
         }
         return fo*amp*gain;
     }

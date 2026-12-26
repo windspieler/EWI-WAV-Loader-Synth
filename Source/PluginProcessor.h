@@ -37,6 +37,13 @@ public:
     bool waveLoaded(int slot) const;
     double preview(int type,double phase) const;
     void randomize();
+    void loadBuiltIn(int slot,int index);
+    juce::String presetName(int index) const;
+    int currentPreset() const { return presetIndex.load(); }
+    void selectPreset(int index);
+    void stepPreset(int delta);
+    void storePreset(int slot);
+    void renamePreset(juce::String name);
     void undoRandom();
     bool canUndo() const { return undoValid; }
     std::atomic<float> level{0};
@@ -54,5 +61,10 @@ private:
     bool undoValid=false;
     ewi::Values undoValues{};
     juce::Random rng;
+    struct UserPreset { juce::String name; ewi::Values values{}; bool used=false; };
+    mutable std::mutex presetMutex;
+    std::array<UserPreset,32> presets{};
+    std::atomic<int> presetIndex{0};
+    int undoIndex=0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EwiProcessor)
 };

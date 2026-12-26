@@ -1,8 +1,9 @@
 #include "PluginEditor.h"
+#include "BuiltInWaves.h"
 
 using namespace juce;
 namespace {
-constexpr int W=1130,H=590;
+constexpr int W=1130,H=630;
 const Colour ink=Colour::fromRGB(22,27,36), muted=Colour::fromRGB(88,97,111);
 const Colour colours[]={Colour(0xffc46513),Colour(0xff2278ac),Colour(0xff278354),Colour(0xff7853b8),Colour(0xffb53866),Colour(0xff435fae)};
 struct Panel { int x,y,w,h,colour; const char* text; };
@@ -66,15 +67,25 @@ public:
         for(int i=0;i<2;i++){
             int y=93+i*55;
             addAndMakeVisible(load[i]);load[i].setButtonText("Load WAV "+String(i+1));load[i].setBounds(20,y,151,23);
-            load[i].onClick=[this,i]{choose(i);};
+            load[i].onClick=[this,i]{PopupMenu m;m.addItem(1,"Import WAV file...");m.addSeparator();for(int j=0;j<12;j++)m.addItem(j+2,ewi::waveNames[j]);
+                auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(&load[i]),[safe,i](int n){if(safe==nullptr)return;if(n==1)safe->choose(i);else if(n>=2){safe->proc.loadBuiltIn(i,n-2);safe->errors[i]=String();safe->refresh();}});};
             addAndMakeVisible(clear[i]);clear[i].setButtonText("Clear");clear[i].setBounds(176,y,40,23);clear[i].onClick=[this,i]{proc.clearWave(i);errors[i]=String();refresh();};
         }
         addAndMakeVisible(random);random.setButtonText("RANDOMIZE");random.setBounds(532,11,147,29);random.onClick=[this]{proc.randomize();refresh();};
         addAndMakeVisible(undo);undo.setButtonText("UNDO");undo.setBounds(687,11,79,29);undo.onClick=[this]{proc.undoRandom();refresh();};
         addAndMakeVisible(reset);reset.setButtonText("RESET");reset.setBounds(774,11,69,29);
         reset.onClick=[this]{
-            for(auto p:ewi::parameters)proc.set(p.id,p.initial);refresh();
+            proc.selectPreset(0);refresh();
         };
+        addAndMakeVisible(prev);prev.setButtonText("<");prev.setBounds(14,590,35,28);prev.onClick=[this]{proc.stepPreset(-1);refresh();};
+        addAndMakeVisible(pick);pick.setBounds(54,590,320,28);pick.onClick=[this]{presetMenu(false);};
+        addAndMakeVisible(next);next.setButtonText(">");next.setBounds(379,590,35,28);next.onClick=[this]{proc.stepPreset(1);refresh();};
+        addAndMakeVisible(store);store.setButtonText("STORE");store.setBounds(424,590,90,28);store.onClick=[this]{presetMenu(true);};
+        addAndMakeVisible(rename);rename.setButtonText("NAME");rename.setBounds(524,590,90,28);rename.onClick=[this]{
+            nameEdit.setText(proc.presetName(proc.currentPreset()),false);nameEdit.setVisible(true);nameEdit.grabKeyboardFocus();nameEdit.selectAll();};
+        addAndMakeVisible(nameEdit);nameEdit.setBounds(624,590,300,28);nameEdit.setInputRestrictions(24);nameEdit.setVisible(false);
+        nameEdit.onReturnKey=[this]{proc.renamePreset(nameEdit.getText());nameEdit.setVisible(false);refresh();};
+        nameEdit.onEscapeKey=[this]{nameEdit.setVisible(false);};
         startTimerHz(30);refresh();
     }
     ~Surface()override{
@@ -128,7 +139,15 @@ private:
     std::vector<std::unique_ptr<Label>> labels;
     std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,53> sliderAttachments;
     std::array<std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment>,53> comboAttachments;
-    TextButton load[2],clear[2],random,undo,reset;
+    TextButton load[2],clear[2],random,undo,reset,prev,pick,next,store,rename;
+    TextEditor nameEdit;
+    void presetMenu(bool storing){
+        PopupMenu m,f,u;
+        if(!storing)for(int i=0;i<20;i++)f.addItem(i+1,proc.presetName(i));
+        for(int i=0;i<32;i++){auto n=proc.presetName(i+20);u.addItem(i+21,String(i+1)+"  "+n,storing||n!="(empty)");}
+        if(!storing)m.addSubMenu("Factory presets",f);m.addSubMenu("User presets",u);
+        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->proc.storePreset(n-21);else safe->proc.selectPreset(n-1);safe->refresh();});
+    }
     String errors[2];
     std::unique_ptr<FileChooser> chooser;
     void label(String s,Rectangle<int> r,Justification j){
@@ -168,7 +187,7 @@ private:
         });
     }
     void refresh(){
-        undo.setEnabled(proc.canUndo());
+        undo.setEnabled(proc.canUndo());pick.setButtonText(proc.presetName(proc.currentPreset()));rename.setEnabled(proc.currentPreset()>=20);
         for(int i=0;i<2;i++){
             clear[i].setEnabled(proc.waveLoaded(i));
 
@@ -190,7 +209,7 @@ private:
     }
 };
 EwiEditor::EwiEditor(EwiProcessor& p):AudioProcessorEditor(p),surface(std::make_unique<Surface>(p)){
-    addAndMakeVisible(*surface);setResizable(true,true);setResizeLimits(850,444,1695,885);
+    addAndMakeVisible(*surface);setResizable(true,true);setResizeLimits(850,474,1695,945);
     if(auto* c=getConstrainer())c->setFixedAspectRatio(double(W)/H);
     setSize(W,H);
 }
