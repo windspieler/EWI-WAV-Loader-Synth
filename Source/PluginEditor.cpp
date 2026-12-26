@@ -108,7 +108,7 @@ public:
             g.setColour(colours[p.colour].withAlpha(.45f));g.fillRect(p.x+10,p.y+27,p.w-20,1);
         }
         for(int i=0;i<2;i++){
-            String s=errors[i].isNotEmpty()?errors[i]:(proc.waveLoaded(i)?proc.waveName(i):"(empty – sine fallback)");
+            String s=errors[i].isNotEmpty()?errors[i]:(proc.waveLoaded(i)?proc.waveName(i):"empty");
             g.setColour(errors[i].isNotEmpty()?Colour(0xffb43838):muted);g.setFont(Font(11.5f));g.drawFittedText(s,20,118+i*55,196,25,Justification::centredLeft,2);
         }
         wavePlot(g,{244,88,74,47},int(proc.get(1)),colours[0]);
