@@ -15,7 +15,7 @@ inline constexpr Parameter parameters[] = {
   {9, "Octave", -2, 2, 1, 0, ""},
   {10, "Filter Cutoff (Hz)", 80, 12000, 1, 800, ""},
   {11, "Filter Resonance (%)", 0, 100, 1, 35, ""},
-  {12, "Filter Type", 0, 10, 1, 0, "Ladder 24 dB|Ladder 18 dB|Ladder 12 dB|Low Pass 12 dB|Band Pass|High Pass 12 dB|High Pass 24 dB|Notch|Comb|Formant (Vowel)|Wah"},
+  {12, "Filter Type", 0, 9, 1, 0, "Ladder 24 dB|Ladder 18 dB|Ladder 12 dB|Low Pass 12 dB|Band Pass|High Pass 12 dB|High Pass 24 dB|Notch|Comb|Formant (Vowel)"},
   {13, "Breath to Cutoff (octaves)", 0, 6, 0.1, 2.5, ""},
   {14, "Breath Source", 0, 3, 1, 1, "Off (gate only)|CC2 (Breath)|CC11 (Expression)|Aftertouch"},
   {16, "Breath Curve", 0.5, 3, 0.05, 1.5, ""},
@@ -53,9 +53,22 @@ inline constexpr Parameter parameters[] = {
   {50, "Voice Mode", 0, 1, 1, 0, "Legato Mono|Legato Poly"},
   {51, "Analog Drift (cent)", 0, 20, 0.5, 3, ""},
   {52, "Filter Key Follow (%)", 0, 100, 1, 30, ""},
+  {53, "FX 1 MIDI Source (-1 Off, 120 AT, 121 Fixed)", -1, 121, 1, 2, ""},
+  {54, "FX 1 MIDI Curve", .25, 4, .05, 1, ""},
+  {55, "FX 1 Maximum Depth (%)", 0, 100, 1, 0, ""},
+  {56, "FX 1 Character (%)", 0, 100, 1, 50, ""},
+  {57, "FX 2 MIDI Source (-1 Off, 120 AT, 121 Fixed)", -1, 121, 1, 2, ""},
+  {58, "FX 2 MIDI Curve", .25, 4, .05, 1, ""},
+  {59, "FX 2 Maximum Depth (%)", 0, 100, 1, 0, ""},
+  {60, "FX 2 Character (%)", 0, 100, 1, 50, ""},
+  {61, "FX 1 MIDI Max Input", 1, 127, 1, 127, ""},
+  {62, "FX 2 MIDI Max Input", 1, 127, 1, 127, ""},
+  {63, "FX 1 Type", 0, 8, 1, 0, "Off|Chorus|Harmonic Exciter|Soft Overdrive|Air / Breath Noise|Phaser|Tremolo|Wah|Reverb"},
+  {64, "FX 2 Type", 0, 8, 1, 0, "Off|Chorus|Harmonic Exciter|Soft Overdrive|Air / Breath Noise|Phaser|Tremolo|Wah|Reverb"},
 };
 inline constexpr int parameterCount = sizeof(parameters)/sizeof(parameters[0]);
-using Values = std::array<double,53>;
+inline constexpr int parameterSlots=65;
+using Values = std::array<double,parameterSlots>;
 inline Values defaults() { Values v{}; for(auto p:parameters) v[p.id]=p.initial; return v; }
 inline const Parameter* definition(int id) { for(auto& d:parameters) if(d.id==id) return &d; return nullptr; }
 }

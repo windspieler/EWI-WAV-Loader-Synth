@@ -1,5 +1,5 @@
 #pragma once
-#include "Parameters.h"
+#include "Effects.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -86,7 +86,7 @@ public:
     void prepare(double rate){
         sr=std::max(1000.0,rate);voices={};voices[0].active=true;
         nn=0;lastPoly=60;age=0;breath=bite=bend=breathSmooth=lfo=peMax=meter=0;vsc=1;seed=0x9e3779b9;
-        poly=false;setParameters(p);
+        poly=false;cc={};channelPressure=0;for(auto& f:fx)f.prepare(sr);setParameters(p);
     }
     void setParameters(const Values& vals){
         p=vals; for(auto d:parameters){auto& x=p[d.id]; x=std::isfinite(x)?clamp(x,d.min,d.max):d.initial;}
@@ -101,22 +101,30 @@ public:
         fsus=p[39]/100;drive=1+p[41]*.06;
         bk=1-std::exp(-1/(.005*sr));bkf=1-std::exp(-1/(.001*sr));vsk=1-std::exp(-1/(.01*sr));
         meterDecay=std::exp(std::log(.001)/(.4*sr));
+        int t1=int(p[63]),t2=int(p[64]);if(t1==t2)t2=0;
+        fx[0].configure(t1,p[56]);fx[1].configure(t2,p[60]);
     }
     void midi(int status,int a,int b){
         status&=240;
         if(status==144&&b>0)noteOn(a,b);
         if(status==128||(status==144&&b==0))noteOff(a);
         if(status==176){
+            if(a>=0&&a<120)cc[size_t(a)]=b/127.;
+            if(a==121){cc={};channelPressure=0;}
             if(a==bitecc)bite=b/127.;
             if((p[14]==1||p[14]==2)&&a==bcc)breath=b/127.;
             if(a==120||a==123)allOff();
         }
         if(status==224)bend=(b*128+a-8192)/8192.;
-        if(status==208&&p[14]==3)breath=a/127.;
+        if(status==208){channelPressure=a/127.;if(p[14]==3)breath=channelPressure;}
         if(status==160&&p[14]==3)breath=b/127.;
     }
     void allOff(){nn=0;for(auto& v:voices)v.gate=false;}
-    float sample(){
+    double modInput(int source)const{
+        if(source>=0&&source<120)return cc[size_t(source)];
+        return source==120?channelPressure:source==121?1.:0.;
+    }
+    Stereo sampleStereo(){
         lfo+=p[21]/sr;if(lfo>=1)lfo-=1;
         double vib=std::sin(2*pi*lfo)*p[20]*(p[23]==1?bite:1)*.01;
         breathSmooth+=(breath-breathSmooth)*(peMax>.02?bkf:bk);
@@ -128,11 +136,23 @@ public:
             if(poly&&!v.gate&&v.env<=0)v.active=false;
         }
         peMax=pem;vsc+=((active>1?1/std::sqrt(double(active)):1)-vsc)*vsk;
-        double out=sat(sum*vsc);meter=std::abs(out)>meter?std::abs(out):meter*meterDecay;
-        if(!std::isfinite(out)){for(auto& v:voices)v.clearFilter();return 0;}
-        return float(out);
+        double out=sat(sum*vsc);
+        if(!std::isfinite(out)){for(auto& v:voices)v.clearFilter();return {};}
+        Stereo signal{out,out};
+        for(int s=0;s<2;s++)if(fx[s].selected()){
+            double target=fxMap(modInput(int(p[fxSourceIds[s]])),p[fxCurveIds[s]],p[fxMaxIds[s]],p[fxDepthIds[s]]);
+            signal=fx[s].process(signal,target,p[fxCharacterIds[s]]);
+        }
+        if(!std::isfinite(signal.l)||!std::isfinite(signal.r)){for(auto& f:fx)f.prepare(sr);return {};}
+        signal={clamp(signal.l,-1,1),clamp(signal.r,-1,1)};
+        meter=std::max(std::max(std::abs(signal.l),std::abs(signal.r)),meter*meterDecay);
+        return signal;
     }
+    float sample(){auto x=sampleStereo();return float((x.l+x.r)*.5);}
 private:
+    std::array<FxSlot,2> fx{};
+    std::array<double,120> cc{};
+    double channelPressure=0;
     static constexpr double cent=.000577622650466621,semi=.057762265046662;
     std::array<Voice,NV> voices{};std::array<int,128> notes{};
     int nn=0,lastPoly=60,bcc=2,bitecc=1;uint64_t age=0;uint32_t seed=1;
@@ -228,8 +248,8 @@ private:
             double vp=clamp(p[48]+p[49]*bfil,0,4);int vi=std::min(int(vp),3);double fr=vp-vi,k=.5-.42*res;
             for(int i=0;i<3;i++){double f=clamp((freqs[vi][i]*(1-fr)+freqs[vi+1][i]*fr)*fc/800,20,sr*.45);fo+=svf(xin,f,k,sr,v.form[i])[0]*k*gains[i];}fo*=3;
         }else{
-            double k=ft==10?.75*std::exp(-res*1.8):2*std::exp(-res*3.7);auto a=svf(xin,fc,k,sr,v.svf);double h=xin-k*a[0]-a[1];
-            switch(ft){case 3:fo=a[1];break;case 4:fo=a[0]*k;break;case 5:fo=h;break;case 6:{auto b=svf(h,fc,k,sr,v.svfb);fo=h-k*b[0]-b[1];break;}case 7:fo=xin-k*a[0];break;case 10:fo=a[0]*k*1.5+a[1]*.3;break;}
+            double k=2*std::exp(-res*3.7);auto a=svf(xin,fc,k,sr,v.svf);double h=xin-k*a[0]-a[1];
+            switch(ft){case 3:fo=a[1];break;case 4:fo=a[0]*k;break;case 5:fo=h;break;case 6:{auto b=svf(h,fc,k,sr,v.svfb);fo=h-k*b[0]-b[1];break;}case 7:fo=xin-k*a[0];break;}
         }
         return fo*amp*gain;
     }

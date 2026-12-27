@@ -1,9 +1,10 @@
 #include "PluginEditor.h"
 #include "BuiltInWaves.h"
+#include "Presets.h"
 
 using namespace juce;
 namespace {
-constexpr int W=1130,H=630;
+constexpr int W=1130,H=790;
 const Colour ink=Colour::fromRGB(22,27,36), muted=Colour::fromRGB(88,97,111);
 const Colour colours[]={Colour(0xffc46513),Colour(0xff2278ac),Colour(0xff278354),Colour(0xff7853b8),Colour(0xffb53866),Colour(0xff435fae)};
 struct Panel { int x,y,w,h,colour; const char* text; };
@@ -12,7 +13,8 @@ constexpr Panel panels[]={
  {682,56,216,160,3,"OSC MIX / MORPH"},{906,56,216,160,4,"SYNC / SUB / NOISE"},
  {10,224,440,160,5,"FILTER"},{458,224,440,160,1,"FILTER ENVELOPE"},{906,224,216,160,4,"BREATH / BITE"},
  {10,392,440,160,0,"PUNCH"},{458,392,216,160,5,"AMP ENVELOPE / GLIDE"},
- {682,392,216,160,3,"VIBRATO / BEND"},{906,392,216,160,2,"ANALOG / OUTPUT"}
+ {682,392,216,160,3,"VIBRATO / BEND"},{906,392,216,160,2,"ANALOG / OUTPUT"},
+ {10,560,552,154,4,"FX SLOT 1"},{570,560,552,154,3,"FX SLOT 2"}
 };
 class KnobLook : public LookAndFeel_V4 {
 public:
@@ -73,6 +75,30 @@ public:
         d(23,692,440,196,"VIBRATO CONTROL");k(20,720,500,3,"DEPTH");k(21,790,500,3,"RATE");k(22,860,500,3,"BEND");
         k(51,944,500,2,"DRIFT");k(52,1014,500,2,"KEY FOLLOW");k(24,1084,500,2,"VOLUME");
         for(int i=0;i<2;i++){
+            int ox=560*i,c=i==0?4:3;
+            d(ewi::fxTypeIds[i],20+ox,604,162,"EFFECT TYPE");
+            combos[ewi::fxTypeIds[i]]->onChange=[this,i]{
+                int t=combos[ewi::fxTypeIds[i]]->getSelectedId()-1;
+                if(t>0&&t==int(proc.get(ewi::fxTypeIds[1-i])))proc.set(ewi::fxTypeIds[1-i],0);
+                refresh();
+            };
+            addAndMakeVisible(fxSource[i]);fxSource[i].setBounds(192+ox,604,82,24);
+            fxSource[i].setTooltip("MIDI CC 0-119, Channel Aftertouch, Off, or Fixed (no MIDI)");
+            fxSource[i].onClick=[this,i]{sourceMenu(i);};label("SOURCE",{192+ox,588,82,16},Justification::centredLeft);
+            k(ewi::fxCurveIds[i],302+ox,647,c,"CURVE");
+            k(ewi::fxMaxIds[i],372+ox,647,c,"MAX IN");
+            k(ewi::fxDepthIds[i],442+ox,647,c,"DEPTH");
+            fxCharacterLabels[i]=knob(ewi::fxCharacterIds[i],512+ox,647,c,"CHARACTER");
+            auto* charSlider=sliders[ewi::fxCharacterIds[i]].get();
+            charSlider->setTextValueSuffix(String());
+            charSlider->textFromValueFunction=[this,i](double value){return characterText(int(proc.get(ewi::fxTypeIds[i])),value);};
+            charSlider->valueFromTextFunction=[this,i](const String& text){
+                int type=int(proc.get(ewi::fxTypeIds[i]));if(type==0)return 50.;
+                double value=text.trimStart().startsWith("Q")?text.substring(1).getDoubleValue():text.getDoubleValue(),lo=0,hi=100;
+                for(int j=0;j<20;j++){double mid=(lo+hi)*.5;if(ewi::fxCharacter(type,mid)<value)lo=mid;else hi=mid;}return (lo+hi)*.5;
+            };
+        }
+        for(int i=0;i<2;i++){
             int y=93+i*55;
             addAndMakeVisible(load[i]);load[i].setButtonText("Load WAV "+String(i+1));load[i].setBounds(20,y,151,23);
             load[i].onClick=[this,i]{PopupMenu m;m.addItem(1,"Import WAV file...");m.addSeparator();for(int j=0;j<12;j++)m.addItem(j+2,ewi::waveNames[j]);
@@ -85,13 +111,13 @@ public:
         reset.onClick=[this]{
             proc.selectPreset(0);refresh();
         };
-        addAndMakeVisible(prev);prev.setButtonText("<");prev.setBounds(14,590,35,28);prev.onClick=[this]{proc.stepPreset(-1);refresh();};
-        addAndMakeVisible(pick);pick.setBounds(54,590,320,28);pick.onClick=[this]{presetMenu(false);};
-        addAndMakeVisible(next);next.setButtonText(">");next.setBounds(379,590,35,28);next.onClick=[this]{proc.stepPreset(1);refresh();};
-        addAndMakeVisible(store);store.setButtonText("STORE");store.setBounds(424,590,90,28);store.onClick=[this]{presetMenu(true);};
-        addAndMakeVisible(rename);rename.setButtonText("NAME");rename.setBounds(524,590,90,28);rename.onClick=[this]{
+        addAndMakeVisible(prev);prev.setButtonText("<");prev.setBounds(14,750,35,28);prev.onClick=[this]{proc.stepPreset(-1);refresh();};
+        addAndMakeVisible(pick);pick.setBounds(54,750,320,28);pick.onClick=[this]{presetMenu(false);};
+        addAndMakeVisible(next);next.setButtonText(">");next.setBounds(379,750,35,28);next.onClick=[this]{proc.stepPreset(1);refresh();};
+        addAndMakeVisible(store);store.setButtonText("STORE");store.setBounds(424,750,90,28);store.onClick=[this]{presetMenu(true);};
+        addAndMakeVisible(rename);rename.setButtonText("NAME");rename.setBounds(524,750,90,28);rename.onClick=[this]{
             nameEdit.setText(proc.presetName(proc.currentPreset()),false);nameEdit.setVisible(true);nameEdit.grabKeyboardFocus();nameEdit.selectAll();};
-        addAndMakeVisible(nameEdit);nameEdit.setBounds(624,590,300,28);nameEdit.setInputRestrictions(24);nameEdit.setVisible(false);
+        addAndMakeVisible(nameEdit);nameEdit.setBounds(624,750,300,28);nameEdit.setInputRestrictions(24);nameEdit.setVisible(false);
         nameEdit.onReturnKey=[this]{proc.renamePreset(nameEdit.getText());nameEdit.setVisible(false);refresh();};
         nameEdit.onEscapeKey=[this]{nameEdit.setVisible(false);};
         startTimerHz(30);refresh();
@@ -105,7 +131,7 @@ public:
         g.setFont(Font(27.f,Font::bold));g.setColour(colours[0]);g.drawText("EWI",14,3,68,35,Justification::centredLeft);
         g.setColour(ink);g.drawText("WAV LOADER SYNTH",82,3,430,35,Justification::centredLeft);
         g.setFont(Font(11.5f));g.setColour(muted);g.drawText("MONO / POLY   |   BREATH + BITE   |   VST3",16,36,480,17,Justification::centredLeft);
-        g.drawText("Randomize preserves controller settings and volume.",532,40,325,15,Justification::centredLeft);
+        g.drawText("Randomize keeps MIDI sources and volume.",532,40,325,15,Justification::centredLeft);
         g.drawText("LEVEL",876,5,80,13,Justification::centredLeft);
         Rectangle<float> meter(876,23,246,12);g.setColour(Colour(0xffd9e1e9));g.fillRoundedRectangle(meter,3);
         float lv=std::sqrt(jlimit(0.f,1.f,proc.level.load()));g.setColour(lv>.9f?Colour(0xffc46513):colours[2]);g.fillRoundedRectangle(meter.withWidth(meter.getWidth()*lv),3);
@@ -136,33 +162,69 @@ public:
             if(i==0)scopePath.startNewSubPath(x0,y0);else scopePath.lineTo(x0,y0);
         }
         g.setColour(colours[2]);g.strokePath(scopePath,PathStrokeType(1.3f));
+        for(int i=0;i<2;i++)modPlot(g,{20+560*i,640,162,48},i,colours[i==0?4:3]);
         g.setColour(muted);g.setFont(Font(11.5f));
-        g.drawText("WAV: select a single-cycle waveform, then choose User 1 / User 2 in either oscillator. Imported waves are embedded in project state.",14,558,1104,23,Justification::centredLeft);
+        g.drawText("WAV: select a single-cycle waveform, then choose User 1 / User 2 in either oscillator. Imported waves are embedded in project state.",14,720,1104,23,Justification::centredLeft);
     }
 private:
     EwiProcessor& proc;
     KnobLook look;
-    std::array<std::unique_ptr<Slider>,53> sliders;
-    std::array<std::unique_ptr<ComboBox>,53> combos;
+    std::array<std::unique_ptr<Slider>,ewi::parameterSlots> sliders;
+    std::array<std::unique_ptr<ComboBox>,ewi::parameterSlots> combos;
     std::vector<std::unique_ptr<Label>> labels;
-    std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,53> sliderAttachments;
-    std::array<std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment>,53> comboAttachments;
+    std::array<std::unique_ptr<AudioProcessorValueTreeState::SliderAttachment>,ewi::parameterSlots> sliderAttachments;
+    std::array<std::unique_ptr<AudioProcessorValueTreeState::ComboBoxAttachment>,ewi::parameterSlots> comboAttachments;
     TextButton load[2],clear[2],random,undo,reset,prev,pick,next,store,rename;
     TextEditor nameEdit;
+    TextButton fxSource[2];
+    Label* fxCharacterLabels[2]{};
+    int lastFxType[2]{-1,-1};
+    static String characterText(int type,double p){
+        double v=ewi::fxCharacter(type,p);
+        switch(type){
+            case 1:case 5:case 6:return String(v,2)+" Hz";
+            case 2:case 4:return String(v,0)+" Hz";
+            case 3:return String(v,1)+"x";
+            case 7:return "Q "+String(v,1);
+            case 8:return String(v,2)+" s";
+            default:return "-";
+        }
+    }
+    static String sourceText(int source){
+        if(source<0)return "Off";
+        if(source==120)return "Aftertouch";
+        if(source==121)return "Fixed";
+        return "CC "+String(source);
+    }
+    void sourceMenu(int slot){
+        PopupMenu m;int current=int(proc.get(ewi::fxSourceIds[slot]));
+        m.addItem(1,"Off",true,current==-1);m.addItem(2,"Channel Aftertouch",true,current==120);
+        m.addItem(3,"Fixed (no MIDI)",true,current==121);m.addSeparator();
+        for(int base=0;base<120;base+=20){
+            PopupMenu sub;for(int cc=base;cc<base+20;cc++)sub.addItem(100+cc,"CC "+String(cc),true,current==cc);
+            m.addSubMenu("CC "+String(base)+"-"+String(base+19),sub);
+        }
+        auto safe=Component::SafePointer<Surface>(this);
+        m.showMenuAsync(PopupMenu::Options().withTargetComponent(&fxSource[slot]),[safe,slot](int n){
+            if(safe==nullptr||n==0)return;
+            int value=n==1?-1:n==2?120:n==3?121:n-100;
+            safe->proc.set(ewi::fxSourceIds[slot],value);safe->refresh();
+        });
+    }
     void presetMenu(bool storing){
         PopupMenu m,f,u;
-        if(!storing)for(int i=0;i<20;i++)f.addItem(i+1,proc.presetName(i));
-        for(int i=0;i<32;i++){auto n=proc.presetName(i+20);u.addItem(i+21,String(i+1)+"  "+n,storing||n!="(empty)");}
+        if(!storing)for(int i=0;i<ewi::factoryCount;i++)f.addItem(i+1,proc.presetName(i));
+        for(int i=0;i<32;i++){auto n=proc.presetName(i+ewi::factoryCount);u.addItem(i+ewi::factoryCount+1,String(i+1)+"  "+n,storing||n!="(empty)");}
         if(!storing)m.addSubMenu("Factory presets",f);m.addSubMenu("User presets",u);
-        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->proc.storePreset(n-21);else safe->proc.selectPreset(n-1);safe->refresh();});
+        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->proc.storePreset(n-ewi::factoryCount-1);else safe->proc.selectPreset(n-1);safe->refresh();});
     }
     String errors[2];
     std::unique_ptr<FileChooser> chooser;
-    void label(String s,Rectangle<int> r,Justification j){
+    Label* label(String s,Rectangle<int> r,Justification j){
         auto l=std::make_unique<Label>();l->setText(s,dontSendNotification);l->setFont(Font(10.5f,Font::bold));l->setColour(Label::textColourId,ink);
-        l->setJustificationType(j);l->setInterceptsMouseClicks(false,false);l->setBounds(r);addAndMakeVisible(*l);labels.push_back(std::move(l));
+        l->setJustificationType(j);l->setInterceptsMouseClicks(false,false);l->setBounds(r);addAndMakeVisible(*l);auto* ptr=l.get();labels.push_back(std::move(l));return ptr;
     }
-    void knob(int id,int cx,int cy,int c,const char* caption){
+    Label* knob(int id,int cx,int cy,int c,const char* caption){
         auto s=std::make_unique<Slider>();auto* p=ewi::definition(id);
         s->setColour(Slider::textBoxTextColourId,Colours::black);
         s->setSliderStyle(Slider::RotaryHorizontalVerticalDrag);s->setTextBoxStyle(Slider::TextBoxBelow,false,66,15);
@@ -172,9 +234,9 @@ private:
         else if(name.contains("(%)"))s->setTextValueSuffix("%");else if(name.contains("(cent)"))s->setTextValueSuffix(" ct");else if(name.contains("(dB)"))s->setTextValueSuffix(" dB");
         
         s->setBounds(cx-34,cy-24,68,61);addAndMakeVisible(*s);
-        label(caption,{cx-35,cy+35,70,15},Justification::centred);
+        auto* captionLabel=label(caption,{cx-35,cy+35,70,15},Justification::centred);
         sliders[id]=std::move(s);sliderAttachments[id]=std::make_unique<AudioProcessorValueTreeState::SliderAttachment>(proc.state,EwiProcessor::id(id),*sliders[id]);
-
+        return captionLabel;
     }
     void dropdown(int id,int x,int y,int w,const char* caption){
         auto box=std::make_unique<ComboBox>();auto p=ewi::definition(id);
@@ -196,10 +258,16 @@ private:
         });
     }
     void refresh(){
-        undo.setEnabled(proc.canUndo());pick.setButtonText(proc.presetName(proc.currentPreset()));rename.setEnabled(proc.currentPreset()>=20);
+        undo.setEnabled(proc.canUndo());pick.setButtonText(proc.presetName(proc.currentPreset()));rename.setEnabled(proc.currentPreset()>=ewi::factoryCount);
         for(int i=0;i<2;i++){
             clear[i].setEnabled(proc.waveLoaded(i));
-
+            fxSource[i].setButtonText(sourceText(int(proc.get(ewi::fxSourceIds[i]))));
+            int type=int(proc.get(ewi::fxTypeIds[i]));
+            if(type!=lastFxType[i]){
+                lastFxType[i]=type;
+                if(fxCharacterLabels[i])fxCharacterLabels[i]->setText(ewi::fxCharacterName(type),dontSendNotification);
+                if(auto* slider=sliders[ewi::fxCharacterIds[i]].get())slider->updateText();
+            }
         }
         repaint();
     }
@@ -207,6 +275,20 @@ private:
     static void graphBox(Graphics& g,Rectangle<int> a){
         g.setColour(Colours::white);g.fillRect(a);g.setColour(Colour(0xffb9c5d0));g.drawRect(a,1);
         g.setColour(Colour(0xffdce3eb));g.drawHorizontalLine(a.getCentreY(),float(a.getX()+1),float(a.getRight()-1));
+    }
+    void modPlot(Graphics& g,Rectangle<int> box,int slot,Colour colour){
+        graphBox(g,box);auto b=box.toFloat().reduced(4);
+        double curve=proc.get(ewi::fxCurveIds[slot]),maximum=proc.get(ewi::fxMaxIds[slot]),depth=proc.get(ewi::fxDepthIds[slot]);
+        auto map=[&](double raw){return ewi::fxMap(raw,curve,maximum,depth);};
+        g.setColour(colour.withAlpha(.35f));float cap=b.getX()+b.getWidth()*float(maximum/127.);
+        g.drawLine(cap,b.getY(),cap,b.getBottom(),1.f);
+        Path path;path.startNewSubPath(b.getX(),b.getBottom());
+        for(int i=1;i<=127;i++){double raw=i/127.;path.lineTo(b.getX()+float(raw)*b.getWidth(),b.getBottom()-float(map(raw))*b.getHeight());}
+        g.setColour(colour);g.strokePath(path,PathStrokeType(1.7f));
+        int source=int(proc.get(ewi::fxSourceIds[slot]));float raw=source==121?1.f:source<0?0.f:proc.fxInput[slot].load();
+        raw=jlimit(0.f,1.f,raw);float y=b.getBottom()-float(map(raw))*b.getHeight(),x=b.getX()+raw*b.getWidth();
+        if(source>=0)g.fillEllipse(x-3,y-3,6,6);
+        g.setColour(ink);g.setFont(Font(10.5f));g.drawText("IN "+String(raw*127.f,0)+" / OUT "+String(map(raw)*100,0)+"%",box.getX(),box.getBottom()+2,box.getWidth(),16,Justification::centred);
     }
     void wavePlot(Graphics& g,Rectangle<int> a,int type,Colour c){
         graphBox(g,a);Path p;
@@ -218,7 +300,7 @@ private:
     }
 };
 EwiEditor::EwiEditor(EwiProcessor& p):AudioProcessorEditor(p),surface(std::make_unique<Surface>(p)){
-    addAndMakeVisible(*surface);setResizable(true,true);setResizeLimits(850,474,1695,945);
+    addAndMakeVisible(*surface);setResizable(true,true);setResizeLimits(850,594,1695,1185);
     if(auto* c=getConstrainer())c->setFixedAspectRatio(double(W)/H);
     setSize(W,H);
 }

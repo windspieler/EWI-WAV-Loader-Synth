@@ -18,7 +18,7 @@ public:
     bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 2.0; }
+    double getTailLengthSeconds() const override { return 5.0; }
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram(int) override {}
@@ -46,13 +46,14 @@ public:
     void renamePreset(juce::String name);
     void undoRandom();
     bool canUndo() const { return undoValid; }
+    std::array<std::atomic<float>,2> fxInput{}; // actual live MIDI input per slot, 0..1
     std::atomic<float> level{0};
     std::array<std::atomic<float>,1024> scope{};
     std::atomic<int> scopePos{0};
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout layout();
     ewi::Engine engine;
-    std::array<std::atomic<float>*,53> raw{};
+    std::array<std::atomic<float>*,ewi::parameterSlots> raw{};
     mutable std::mutex waveMutex;
     std::array<ewi::Wave,2> storedWaves{};
     std::array<juce::String,2> names{};
