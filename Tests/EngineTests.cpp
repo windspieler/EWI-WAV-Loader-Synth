@@ -1,6 +1,7 @@
 #include "Engine.h"
 #include "Presets.h"
 #include "BuiltInWaves.h"
+#include "BankFile.h"
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -21,7 +22,7 @@ double frequency(Engine& e,int count,double sr){
 }
 int main(){
     try{
-        check(parameterCount==61,"parameter count");
+        check(parameterCount==62,"parameter count");
         Cycle cycle{};for(int i=0;i<N;i++)cycle[i]=float(.5*std::sin(2*pi*i/N)+.15*std::sin(2*pi*7*i/N)+.1);
         auto wave=Wave::fromCycle(cycle);check(wave.loaded,"valid wave rejected");
         double mean=0,peak=0;for(auto v:wave.tables[0]){mean+=v;peak=std::max(peak,std::abs(double(v)));}
@@ -34,7 +35,7 @@ int main(){
             check(Wave::fromSamples(samples.data(),2048).loaded,"embedded wave rejected");
         }
         for(int i=0;i<factoryCount;i++){
-            auto q=factory(i);check(q[50]==0&&q[63]==0&&q[64]==0&&q[55]==0&&q[59]==0,"factory preset must be mono and FX off");for(auto d:parameters)check(q[d.id]>=d.min&&q[d.id]<=d.max,"factory preset out of range");
+            auto q=factory(i);check(q[24]==-9&&q[15]==0&&q[50]==0&&q[63]==0&&q[64]==0&&q[55]==0&&q[59]==0,"factory preset must be mono and FX off");for(auto d:parameters)check(q[d.id]>=d.min&&q[d.id]<=d.max,"factory preset out of range");
             e.prepare(48000);q[14]=0;e.setParameters(q);e.midi(0x90,60,100);check(rms(e,24000)>1e-5,"silent factory preset");
         }
         for(double sr:{44100.,48000.,96000.}){
@@ -52,8 +53,8 @@ int main(){
             p[14]=0;p[50]=1;e.prepare(sr);e.setParameters(p);for(int i=0;i<6;i++)e.midi(0x90,48+i*3,90);
             check(rms(e,int(sr*.08))>.03,"polyphonic output missing");e.midi(0xb0,123,0);rms(e,int(sr*.1));check(rms(e,500)<1e-7,"poly all notes off failed");
             // Stress every waveform combination (paired cyclically), every filter, poly/mono, sync & morph.
-            for(int ft=0;ft<10;ft++)for(int w=0;w<9;w++)for(int mode=0;mode<2;mode++){
-                e.prepare(sr);auto q=defaults();q[1]=w;q[3]=(w+3)%9;q[12]=ft;q[14]=0;q[42]=mode;q[44]=mode;q[50]=mode;q[11]=80;q[41]=50;q[48]=2.4;e.setParameters(q);
+            for(int ft=0;ft<10;ft++)for(int w=0;w<21;w++)for(int mode=0;mode<2;mode++){
+                e.prepare(sr);auto q=defaults();q[1]=w;q[3]=(w+3)%21;q[12]=ft;q[14]=0;q[42]=mode;q[44]=mode;q[50]=mode;q[11]=80;q[41]=50;q[48]=2.4;e.setParameters(q);
                 e.midi(0x90,36,110);if(mode)e.midi(0x90,61,100);
                 check(rms(e,4000)>1e-5,"silent filter/wave case");e.midi(0xb0,123,0);rms(e,int(sr*.15));check(rms(e,200)<1e-7,"stress release not silent");
             }
@@ -66,9 +67,9 @@ int main(){
         }
         check(fxMap(.5,2,127,100)<fxMap(.5,1,127,100),"curve shape");
         std::mt19937 gen(37);std::uniform_real_distribution<double> distrib(0.,1.);auto rand=[&]{return distrib(gen);};
-        auto q=defaults();q[53]=120;q[57]=74;int counts[3]{};bool saw127=false,saw100=false;bool seen[9]{};
+        auto q=defaults();q[53]=120;q[57]=74;int counts[3]{};bool saw127=false,saw100=false;bool seen[fxCount+1]{};
         for(int i=0;i<100000;i++){
-            randomFx(q,rand);int a=int(q[63]),b=int(q[64]);check(a>=0&&a<=8&&b>=0&&b<=8&&(a==0||a!=b),"duplicate/random FX type");
+            randomFx(q,rand);int a=int(q[63]),b=int(q[64]);check(a>=0&&a<=fxCount&&b>=0&&b<=fxCount&&(a==0||a!=b),"duplicate/random FX type");
             counts[(a>0)+(b>0)]++;seen[a]=seen[b]=true;
             check(q[53]==120&&q[57]==74,"randomize changes source");
             for(int j=0;j<2;j++)if(q[fxTypeIds[j]]){
@@ -82,7 +83,7 @@ int main(){
         check(migratePresetIndex(7)==6&&migratePresetIndex(8)==-1&&migratePresetIndex(20)==15&&migratePresetIndex(51)==46,"legacy preset mapping");
         q=defaults();q[12]=10;migrateLegacyWah(q);check(q[12]==3&&q[63]==7&&q[55]>0,"legacy Wah migration");
         for(double sr:{44100.,48000.,96000.,192000.}){
-            for(int type=1;type<=8;type++){
+            for(int type=1;type<=fxCount;type++){
                 FxSlot fx;fx.prepare(sr);fx.configure(type,50);
                 // Zero depth on a fresh FX must be sample-exact dry, including reverb.
                 for(int n=0;n<2000;n++){
@@ -115,17 +116,45 @@ int main(){
             a->midi(0x90,60,90);b->midi(0x90,60,90);
             for(int i=0;i<10000;i++){auto x=a->sampleStereo(),y=b->sampleStereo();check(x.l==y.l&&x.r==y.r,"duplicate slot processed twice");}
         }
-        // Reverb tail remains after send falls to zero and decays at maximum decay.
-        {
-            FxSlot f;f.prepare(48000);f.configure(8,100);
-            for(int i=0;i<2400;i++)f.process({},1,100);
-            f.process({.5,.5},1,100);
-            double early=0,late=0;
-            for(int i=0;i<48000*4;i++){auto y=f.process({},0,100);double a=std::max(std::abs(y.l),std::abs(y.r));if(i<48000)early=std::max(early,a);if(i>=48000*3)late=std::max(late,a);}
-            check(early>1e-4&&late<early*.02,"reverb tail not stable/decaying");
+        // Master reverb is a separate hall; 0% is exactly dry, tails decay when left on.
+        for(double sr:{44100.,48000.,96000.,192000.}){
+            MasterReverb f;f.prepare(sr);
+            for(int i=0;i<1000;i++){auto y=f.process({.25,-.2},0);check(y.l==.25&&y.r==-.2,"master hall not dry at zero");}
+            for(int i=0;i<int(sr*.1);i++)f.process({},1);
+            f.process({.5,.5},1);
+            double early=0,late=0,stereo=0;
+            for(int i=0;i<int(sr*5);i++){auto y=f.process({},1);double a=std::max(std::abs(y.l),std::abs(y.r));check(std::isfinite(a)&&a<4,"hall unstable");if(i<sr)early=std::max(early,a);if(i>=sr*4)late=std::max(late,a);stereo+=std::abs(y.l-y.r);}
+            check(early>1e-4&&late<early*.02&&stereo>1e-3,"hall tail not stereo/decaying");
+            for(int i=0;i<int(sr*.25);i++)f.process({},0);
+            auto dry=f.process({.25,-.2},0);check(dry.l==.25&&dry.r==-.2,"hall zero bypass after fade");
         }
-        std::cout<<"PASS: 61 parameters; 15 mono/FX-off factories; 12 embedded waves; 540 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.\n"
-                 <<"PASS: 8 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; reverb tail; 100000 randomizations ("<<counts[2]<<" dual, "<<counts[1]<<" single, "<<counts[0]<<" off).\n";
+        // Randomize never selects unavailable User WAVs, resets volume and removes interval/sub,
+        // leaves independent reverb and controllers unchanged, reaches all standard waves.
+        bool wavesSeen[21]{};
+        for(int i=0;i<5000;i++){
+            auto v=defaults();v[15]=73;v[24]=6;v[6]=12;v[7]=85;v[53]=120;v[57]=1;v[9]=-1;v[50]=1;
+            randomSound(v,rand,[](int){return false;});
+            check(v[15]==73&&v[24]==-9&&v[6]==0&&v[7]==0&&v[53]==120&&v[57]==1&&v[9]==-1&&v[50]==1,"sound randomizer changed global/failed pitch or volume reset");
+            for(int id:{1,3}){int w=int(v[id]);check(w>=0&&w<=20&&w!=6&&w!=7&&w!=8,"random invalid waveform");wavesSeen[w]=true;}
+        }
+        for(int w=9;w<=20;w++)check(wavesSeen[w],"standard wave unreachable");
+        // Native portable bank, including names with spaces/UTF8, max effect, custom cycle and volume.
+        {
+            BankFile a,b;a.name="My Winds";a.entries[31].used=true;a.entries[31].name="Reed \"Solo\"";
+            a.entries[31].values[1]=20;a.entries[31].values[24]=-1.5;a.entries[31].values[63]=12;a.entries[31].values[64]=11;a.entries[31].values[61]=127;
+            a.waves[0].loaded=true;a.waves[0].name="My waveform";a.waves[0].cycle=cycle;
+            auto serialized=encodeBank(a);
+            check(decodeBank(serialized,b),"native bank decode failed");
+            check(b.name==a.name&&b.entries[31].name==a.entries[31].name&&b.entries[31].values==a.entries[31].values&&!b.entries[0].used&&b.hasWaveData&&b.waves[0].cycle==cycle&&!b.waves[1].loaded,"native bank round trip");
+            check(!decodeBank(serialized+"extra",b)&&!decodeBank("EWI_VST3_BANK_V1\n",b)&&!decodeBank(std::string(1048577,'x'),b),"malformed bank accepted");
+            std::array<double,25+32*96> old{};old[0]=4;old[1]=84;old[2]=101;old[3]=115;old[4]=116;
+            for(int i=0;i<32;i++)old[25+i*96]=-1;
+            old[25]=1;old[26]=65;for(auto d:parameters)old[25+25+d.id]=d.initial;old[25+25+1]=20;old[25+25+24]=-2;
+            std::ostringstream o;o<<"EWI_WAV_LOADER_BANK_V1\n";for(double x:old)o<<x<<'\n';
+            check(decodeBank(o.str(),b)&&!b.hasWaveData&&b.name=="Test"&&b.entries[0].used&&b.entries[0].values[1]==20&&b.entries[0].values[24]==-2,"legacy JSFX bank import failed");
+        }
+        std::cout<<"PASS: 62 parameters; 15 mono/FX-off factories; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.\n"
+                 <<"PASS: 12 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; independent hall; random pitch/volume invariants; native/legacy bank codec; 100000 randomizations ("<<counts[2]<<" dual, "<<counts[1]<<" single, "<<counts[0]<<" off).\n";
         return 0;
     }catch(const std::exception& ex){std::cerr<<"FAIL: "<<ex.what()<<"\n";return 1;}
 }

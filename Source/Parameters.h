@@ -4,9 +4,9 @@
 namespace ewi {
 struct Parameter { int id; const char* name; double min,max,step,initial; const char* choices; };
 inline constexpr Parameter parameters[] = {
-  {1, "Osc 1 Waveform", 0, 8, 1, 0, "Saw|Pulse|Triangle|Sine|Supersaw|Organ|Noise|User 1|User 2"},
+  {1, "Osc 1 Waveform", 0, 20, 1, 0, "Saw|Pulse|Triangle|Sine|Supersaw|Organ|Noise|User 1|User 2|Accordion|Brass|Buzz|Flute|Hollow|Metallic|Oboe|Reed|Sax|SoftSquare|VoiceAh|Vowel"},
   {2, "Pulse Width (%)", 5, 95, 1, 50, ""},
-  {3, "Osc 2 Waveform", 0, 8, 1, 0, "Saw|Pulse|Triangle|Sine|Supersaw|Organ|Noise|User 1|User 2"},
+  {3, "Osc 2 Waveform", 0, 20, 1, 0, "Saw|Pulse|Triangle|Sine|Supersaw|Organ|Noise|User 1|User 2|Accordion|Brass|Buzz|Flute|Hollow|Metallic|Oboe|Reed|Sax|SoftSquare|VoiceAh|Vowel"},
   {4, "Osc 2 Detune (cent)", 0, 50, 0.1, 7, ""},
   {5, "Osc 2 Level (%)", 0, 100, 1, 50, ""},
   {6, "Osc 2 Interval (semitones)", -24, 24, 1, 0, ""},
@@ -26,7 +26,7 @@ inline constexpr Parameter parameters[] = {
   {21, "Vibrato Rate (Hz)", 1, 10, 0.1, 5.5, ""},
   {22, "Pitch Bend Range (semitones)", 1, 12, 1, 2, ""},
   {23, "Vibrato Control", 0, 1, 1, 1, "Always on|Bite only"},
-  {24, "Output Volume (dB)", -24, 6, 0.1, -6, ""},
+  {24, "Output Volume (dB)", -24, 6, 0.1, -9, ""},
   {25, "Noise (%)", 0, 50, 0.5, 3, ""},
   {26, "Punch Amount (%)", 0, 100, 1, 60, ""},
   {27, "Punch Source", 0, 2, 1, 2, "Velocity|Breath|Velocity + Breath"},
@@ -63,8 +63,9 @@ inline constexpr Parameter parameters[] = {
   {60, "FX 2 Character (%)", 0, 100, 1, 50, ""},
   {61, "FX 1 MIDI Max Input", 1, 127, 1, 127, ""},
   {62, "FX 2 MIDI Max Input", 1, 127, 1, 127, ""},
-  {63, "FX 1 Type", 0, 8, 1, 0, "Off|Chorus|Harmonic Exciter|Soft Overdrive|Air / Breath Noise|Phaser|Tremolo|Wah|Reverb"},
-  {64, "FX 2 Type", 0, 8, 1, 0, "Off|Chorus|Harmonic Exciter|Soft Overdrive|Air / Breath Noise|Phaser|Tremolo|Wah|Reverb"},
+  {63, "FX 1 Type", 0, 12, 1, 0, "Off|Chorus|Harmonic Exciter|Soft Overdrive|Air / Breath Noise|Phaser|Tremolo|Wah|Flanger|Cup Mute|Flutter Tongue|Aye-Aye (Vowel)|Lo-Fi Tape"},
+  {64, "FX 2 Type", 0, 12, 1, 0, "Off|Chorus|Harmonic Exciter|Soft Overdrive|Air / Breath Noise|Phaser|Tremolo|Wah|Flanger|Cup Mute|Flutter Tongue|Aye-Aye (Vowel)|Lo-Fi Tape"},
+  {15, "Master Reverb (%)", 0, 100, 1, 0, ""},
 };
 inline constexpr int parameterCount = sizeof(parameters)/sizeof(parameters[0]);
 inline constexpr int parameterSlots=65;

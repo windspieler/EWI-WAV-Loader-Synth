@@ -44,6 +44,10 @@ public:
     void stepPreset(int delta);
     void storePreset(int slot);
     void renamePreset(juce::String name);
+    juce::String bankName(int bank) const;
+    void renameBank(int bank,juce::String name);
+    juce::String exportBank(int bank,const juce::File&) const;
+    juce::String importBank(int bank,const juce::File&);
     void undoRandom();
     bool canUndo() const { return undoValid; }
     std::array<std::atomic<float>,2> fxInput{}; // actual live MIDI input per slot, 0..1
@@ -64,7 +68,8 @@ private:
     juce::Random rng;
     struct UserPreset { juce::String name; ewi::Values values{}; bool used=false; };
     mutable std::mutex presetMutex;
-    std::array<UserPreset,32> presets{};
+    std::array<UserPreset,256> presets{};
+    std::array<juce::String,8> bankNames{};
     std::atomic<int> presetIndex{0};
     int undoIndex=0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EwiProcessor)

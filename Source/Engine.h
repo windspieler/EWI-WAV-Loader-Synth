@@ -1,5 +1,8 @@
 #pragma once
 #include "Effects.h"
+#include "MasterReverb.h"
+#include "BuiltInWaves.h"
+#include <memory>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -67,6 +70,16 @@ struct Wave {
     }
 };
 
+// The standard waves share one immutable set of band-limited tables across instances.
+inline const std::array<Wave,12>& standardWaves(){
+    static const auto waves=[] {
+        auto a=std::make_unique<std::array<Wave,12>>();
+        for(int i=0;i<12;i++){Cycle c{};for(int j=0;j<N;j++)c[j]=waveData[i][j]/32768.f;(*a)[i]=Wave::fromCycle(c);}
+        return a;
+    }();
+    return *waves;
+}
+
 struct Voice{
     double pe=0,pamt=0,fe=0,pitch=60,env=0,syncJ=0,dr1=0,dr2=0,vel=0;
     int fst=0,cb=0,note=60,heldNote=60;uint64_t age=0;
@@ -80,13 +93,14 @@ struct Voice{
 };
 class Engine{
 public:
+    Engine(){ (void)standardWaves(); }
     Values p=defaults();
     std::array<Wave,2> waves{};
     double breath=0,bite=0,bend=0,meter=0;
     void prepare(double rate){
         sr=std::max(1000.0,rate);voices={};voices[0].active=true;
         nn=0;lastPoly=60;age=0;breath=bite=bend=breathSmooth=lfo=peMax=meter=0;vsc=1;seed=0x9e3779b9;
-        poly=false;cc={};channelPressure=0;for(auto& f:fx)f.prepare(sr);setParameters(p);
+        poly=false;cc={};channelPressure=0;for(auto& f:fx)f.prepare(sr);hall.prepare(sr);setParameters(p);
     }
     void setParameters(const Values& vals){
         p=vals; for(auto d:parameters){auto& x=p[d.id]; x=std::isfinite(x)?clamp(x,d.min,d.max):d.initial;}
@@ -143,7 +157,8 @@ public:
             double target=fxMap(modInput(int(p[fxSourceIds[s]])),p[fxCurveIds[s]],p[fxMaxIds[s]],p[fxDepthIds[s]]);
             signal=fx[s].process(signal,target,p[fxCharacterIds[s]]);
         }
-        if(!std::isfinite(signal.l)||!std::isfinite(signal.r)){for(auto& f:fx)f.prepare(sr);return {};}
+        signal=hall.process(signal,p[15]*.01);
+        if(!std::isfinite(signal.l)||!std::isfinite(signal.r)){for(auto& f:fx)f.prepare(sr);hall.prepare(sr);return {};}
         signal={clamp(signal.l,-1,1),clamp(signal.r,-1,1)};
         meter=std::max(std::max(std::abs(signal.l),std::abs(signal.r)),meter*meterDecay);
         return signal;
@@ -151,6 +166,7 @@ public:
     float sample(){auto x=sampleStereo();return float((x.l+x.r)*.5);}
 private:
     std::array<FxSlot,2> fx{};
+    MasterReverb hall;
     std::array<double,120> cc{};
     double channelPressure=0;
     static constexpr double cent=.000577622650466621,semi=.057762265046662;
@@ -186,7 +202,7 @@ private:
             case 3:return std::sin(2*pi*ph);case 4:return (2*ph-1)*1.35;
             case 5:return (std::sin(2*pi*ph)+.5*std::sin(4*pi*ph)+.25*std::sin(8*pi*ph))*.6;
             case 7:case 8:return waves[type-7].read(ph,dt);
-            default:return 0;
+            default:return type>=9&&type<=20?standardWaves()[type-9].read(ph,dt):0;
         }
     }
     static double step(int type){return type==0?-2:type==1?2:type==4?-2.7:0;}

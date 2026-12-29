@@ -1,9 +1,9 @@
 #pragma once
-#include "Parameters.h"
+#include "Effects.h"
 namespace ewi {
 inline constexpr const char* factoryNames[]={"Init","Classic Lead","Sync Lead","Soft Flute","Breathy Flute","Vowel Sweep","Comb Sweep","Fat Brass","Reed Solo","Clarinet","Oboe Nasal","Sub Bass","Synth Bass","Pluck Lead","Morph Dream"};
-inline constexpr int factoryCount=15, userPresetCount=32, totalPresets=factoryCount+userPresetCount;
-inline bool presetSkip(int k){return k==14||k==22||k==24||k==33||k==53||k==57;}
+inline constexpr int factoryCount=15, userPresetCount=256, totalPresets=factoryCount+userPresetCount;
+inline bool presetSkip(int k){return k==14||k==15||k==22||k==33||k==53||k==57;}
 inline bool factorySkip(int k){return presetSkip(k)||k==54||k==58||k==61||k==62;}
 // v0.2 used 20 factory indices. Old factory sounds removed from the list remain playable as custom states.
 inline int migratePresetIndex(int i){
@@ -34,4 +34,21 @@ case 13: v[17]=1;v[18]=90;v[36]=4;v[37]=1;v[38]=150;v[39]=0;v[40]=100;v[10]=700;
 
 case 14: v[1]=3;v[3]=4;v[44]=1;v[46]=80;v[47]=20;v[12]=1;v[10]=1200;v[11]=20;v[13]=1;v[36]=1;v[17]=15;v[18]=300;v[41]=10;v[7]=10;break;
 }return v;}
+// The latest JSFX randomizer: no separate interval or sub-octave; volume returns to center.
+template<class Random,class Loaded> void randomSound(Values& v,Random&& r,Loaded&& loaded){
+    auto rnd=[&](double a,double b){return a+r()*(b-a);};
+    auto rndl=[&](double a,double b){return std::exp(std::log(a)+r()*(std::log(b)-std::log(a)));};
+    auto rw=[&](){int w=int(r()*21);if(w==6||((w==7||w==8)&&!loaded(w-7)))w=int(r()*6);return w;};
+    int w1=rw(),w2=rw();bool mo=r()<.3,sy=r()<.25;if(mo&&w1==w2)w2=w1==4?0:4;
+    v[24]=definition(24)->initial;
+    v[1]=w1;v[3]=w2;v[2]=rnd(30,70);v[4]=rnd(0,7);v[5]=rnd(35,80);
+    v[6]=0;v[7]=0;v[8]=rnd(6,24);v[25]=rnd(0,7);v[42]=sy;v[43]=rnd(4,16);
+    v[44]=mo;v[45]=rnd(0,30);v[46]=rnd(30,80);v[47]=rnd(0,30);
+    double t=r();int f=t<.38?0:t<.52?1:t<.62?2:t<.76?3:t<.88?8:9;v[12]=f;
+    v[10]=f==8?rndl(250,900):f==9?rndl(600,1100):rndl(400,3500);
+    v[11]=f==8?rnd(30,65):f==9?rnd(20,50):rnd(8,55);v[13]=rnd(1.2,3.8);v[41]=rnd(0,40);v[48]=rnd(0,4);v[49]=rnd(-2,2);
+    v[36]=rnd(0,3.5);v[37]=rnd(1,30);v[38]=rnd(80,700);v[39]=rnd(10,70);v[40]=rnd(60,400);v[17]=rnd(1,25);v[18]=rnd(60,350);
+    v[26]=rnd(30,80);v[28]=rnd(40,120);v[29]=rnd(1,3);v[30]=0;v[31]=rnd(0,12);v[20]=rnd(10,35);v[21]=rnd(4.5,6.5);v[51]=rnd(0,6);v[52]=rnd(0,50);
+    randomFx(v,r);
+}
 }

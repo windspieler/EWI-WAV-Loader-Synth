@@ -1,6 +1,6 @@
 desc:EWI_WAV_Loader_Synth
-// Synth for wind controllers (e.g. EWI), mono or poly.
-// Presets: 15 factory presets, 32 user slots (STORE / NAME), RANDOMIZE with UNDO.
+// Version 0.8.1 - Synth for wind controllers (e.g. EWI), mono or poly.
+// Presets: 15 factory presets, 256 user slots (STORE / NAME), RANDOMIZE with UNDO.
 // Clean deep notes with user waves (cubic table reading, limited harmonics),
 // analog drift and filter key follow, 10 filter types incl. comb and formant.
 // Breath (CC2 / CC11 / aftertouch) controls volume + filter, bite (CC) controls vibrato.
@@ -11,8 +11,15 @@ desc:EWI_WAV_Loader_Synth
 //
 // FX: choose any two different types, one in each slot. Source is CC0-119, Channel Aftertouch,
 // or Fixed (no MIDI). CC2 and depth 0 are defaults. DEPTH caps mapped strength; MAX IN sets
-// the MIDI value at which the cap is reached. Reverb MIDI controls send; existing tails decay.
+// the MIDI value at which the cap is reached. Flanger depth controls mix and feedback;
+// Aye-Aye morphs the vowel AH -> EE with MIDI. Character controls vowel sharpness.
+// Lo-Fi Tape adds bandwidth loss, gentle tape saturation, wow/flutter and signal-following hiss.
 // RANDOMIZE preserves MIDI source but varies types, depth, character, curve and MAX IN.
+// Master stereo hall reverb comes after both FX slots; fixed decay, amount 0 = bypass.
+// Its setting is global to this instance and is never changed by internal presets or Randomize/Undo.
+// Bank import/export uses the bundled EWI_Bank_IO Lua ReaScript via named shared memory.
+// Output Volume is part of every sound preset; Randomize resets it to the midpoint (-9 dB).
+// Twelve original standard single-cycle WAVs are embedded; no external files are required for them.
 //
 // USER WAVES: copy the folder EWI_Waves into the Data folder of the REAPER resource path
 // (REAPER: Options > Show REAPER resource path). Pick WAV files (single-cycle waves,
@@ -24,11 +31,12 @@ in_pin:none
 out_pin:Left
 out_pin:Right
 options:no_meter
-options:maxmem=1500000
+options:maxmem=1800000
+options:gmem=EWI_WAV_Loader_BankIO_v1
 
-slider1:0<0,8,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2}>-Osc 1 Waveform
+slider1:0<0,20,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2,Accordion,Brass,Buzz,Flute,Hollow,Metallic,Oboe,Reed,Sax,SoftSquare,VoiceAh,Vowel}>-Osc 1 Waveform
 slider2:50<5,95,1>-Pulse Width (%)
-slider3:0<0,8,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2}>-Osc 2 Waveform
+slider3:0<0,20,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2,Accordion,Brass,Buzz,Flute,Hollow,Metallic,Oboe,Reed,Sax,SoftSquare,VoiceAh,Vowel}>-Osc 2 Waveform
 slider4:7<0,50,0.1>-Osc 2 Detune (cent)
 slider5:50<0,100,1>-Osc 2 Level (%)
 slider6:0<-24,24,1>-Osc 2 Interval (semitones)
@@ -40,6 +48,7 @@ slider11:35<0,100,1>-Filter Resonance (%)
 slider12:0<0,9,1{Ladder 24 dB,Ladder 18 dB,Ladder 12 dB,Low Pass 12 dB,Band Pass,High Pass 12 dB,High Pass 24 dB,Notch,Comb,Formant (Vowel)}>-Filter Type
 slider13:2.5<0,6,0.1>-Breath to Cutoff (octaves)
 slider14:1<0,3,1{Off (gate only),CC2 (Breath),CC11 (Expression),Aftertouch}>-Breath Source
+slider15:0<0,201,1>-Master Reverb (legacy encoding; use GUI for 0-100%)
 slider16:1.5<0.5,3,0.05>-Breath Curve
 slider17:3<1,500,1>-Attack (ms)
 slider18:120<5,2000,1>-Release (ms)
@@ -48,7 +57,7 @@ slider20:20<0,100,1>-Vibrato Depth (cent)
 slider21:5.5<1,10,0.1>-Vibrato Rate (Hz)
 slider22:2<1,12,1>-Pitch Bend Range (semitones)
 slider23:1<0,1,1{Always on,Bite only}>-Vibrato Control
-slider24:-6<-24,6,0.1>-Output Volume (dB)
+slider24:-9<-24,6,0.1>-Output Volume (dB)
 slider25:3<0,50,0.5>-Noise (%)
 slider26:60<0,100,1>-Punch Amount (%)
 slider27:2<0,2,1{Velocity,Breath,Velocity + Breath}>-Punch Source
@@ -87,8 +96,8 @@ slider59:0<0,100,1>-FX 2 Maximum Depth (%)
 slider60:50<0,100,1>-FX 2 Character (%)
 slider61:127<1,127,1>-FX 1 MIDI Max Input
 slider62:127<1,127,1>-FX 2 MIDI Max Input
-slider63:0<0,8,1{Off,Chorus,Harmonic Exciter,Soft Overdrive,Air / Breath Noise,Phaser,Tremolo,Wah,Reverb}>-FX 1 Type
-slider64:0<0,8,1{Off,Chorus,Harmonic Exciter,Soft Overdrive,Air / Breath Noise,Phaser,Tremolo,Wah,Reverb}>-FX 2 Type
+slider63:0<0,12,1{Off,Chorus,Harmonic Exciter,Soft Overdrive,Air / Breath Noise,Phaser,Tremolo,Wah,Flanger,Cup Mute,Flutter Tongue,Aye-Aye (Vowel),Lo-Fi Tape}>-FX 1 Type
+slider64:0<0,12,1{Off,Chorus,Harmonic Exciter,Soft Overdrive,Air / Breath Noise,Phaser,Tremolo,Wah,Flanger,Cup Mute,Flutter Tongue,Aye-Aye (Vowel),Lo-Fi Tape}>-FX 2 Type
 
 @init
 stack = 0;          // note stack 0..127
@@ -97,12 +106,12 @@ osc2 = 210;
 osc3 = 220;
 pmn = 9200; pmx = 9300; pst = 9400; pdf = 9500; plg = 9600;
 scope = 1000;       // 1024 samples
-wt_ok = 2100;       // 2 user wave slots: loaded flag
+wt_ok = 2100;       // 14 loaded flags: two user slots + twelve embedded waves
 wt_st = 2120;       // 2 user wave slots: status code
 NL = 10;            // mip levels per user wave
 HC = 160;           // most harmonics kept in a user wave table (cubic reading keeps the images below -55 dB)
 wt_raw = 400000;    // raw WAV data (up to 262144 values)
-wt_base = 700000;   // wavetables: 2 slots * NL * 2049
+wt_base = 1500000;  // 14 slots * NL * 2049 = 286860 values, disjoint from DSP buffers
 fb = 1048576;       // FFT work buffer (2048 complex)
 sp = 1056768;       // spectrum copy
 // string slots 100..101: file names of the slots, 110..111: display names (without .wav)
@@ -123,7 +132,90 @@ fx_last1 = fx_last2 = -1;
 mod_smooth = 1 - exp(-1 / (0.008 * srate));
 air_env_k = 1-exp(-1/(srate*0.012));
 air_hp_k = 1-exp(-2*$pi*700/srate);
-rev_damp_k = 1-exp(-2*$pi*min(4500,srate*0.4)/srate);
+fl_damp_k = 1-exp(-2*$pi*min(6500,srate*0.4)/srate);
+// Spacious stereo hall: 8 damped, orthogonal feedback lines with stereo input diffusion.
+// 8 x 16384 delay samples, plus 4 x 4096 allpass samples; all separate from the synth.
+mrbuf=800000; mrap=940000; mrst=17200; // 8 delays, gains, filters and 4 allpass lengths
+mrpos=0; mrapos=0; mrlev=0; mrwas=0; mrclear=0;
+mrdecay=2.8;
+mrst[0]=min(16382,max(1,floor(srate*0.0297)));
+mrst[1]=min(16382,max(1,floor(srate*0.0371)));
+mrst[2]=min(16382,max(1,floor(srate*0.0411)));
+mrst[3]=min(16382,max(1,floor(srate*0.0533)));
+mrst[4]=min(16382,max(1,floor(srate*0.0593)));
+mrst[5]=min(16382,max(1,floor(srate*0.0677)));
+mrst[6]=min(16382,max(1,floor(srate*0.0719)));
+mrst[7]=min(16382,max(1,floor(srate*0.0797)));
+mri=0;loop(8,mrst[8+mri]=exp(-6.907755*mrst[mri]/(srate*mrdecay));mri+=1;);
+mrst[24]=min(4094,max(1,floor(srate*0.0053)));
+mrst[25]=min(4094,max(1,floor(srate*0.0117)));
+mrst[26]=min(4094,max(1,floor(srate*0.0071)));
+mrst[27]=min(4094,max(1,floor(srate*0.0131)));
+mrdamp=1-exp(-2*$pi*min(5600,srate*0.4)/srate);
+mrk=1-exp(-1/(0.015*srate));
+function mr_clear() (
+  memset(mrbuf,0,131072); memset(mrap,0,16384); memset(mrst+16,0,8);
+  mrpos=0; mrapos=0; mrclear=0;
+);
+mr_clear();
+
+// Maintain slider 15's existing encoded values for projects made with version 0.6.
+// Its custom GUI shows the effective wet amount: old OFF states become 0%.
+function mr_amount(v) (v>=101 ? max(0,min(100,v-101)) : 0;);
+function mr_encode(amount) (amount=max(0,min(100,floor(amount+0.5))); amount>0 ? 101+amount : 0;);
+function mr_diffuse(buf,del,x) local(z,y) (
+  z=buf[(mrapos-del)&4095]; y=z-0.64*x;
+  buf[mrapos]=x+0.64*y; y;
+);
+function master_reverb(lin,rin,target)
+local(i,r0,r1,r2,r3,r4,r5,r6,r7,f0,f1,f2,f3,f4,f5,f6,f7,
+      a0,a1,a2,a3,a4,a5,a6,a7,b0,b1,b2,b3,b4,b5,b6,b7,
+      send,il,ir,wet,wl,wr)
+(
+  mrlev+=(target-mrlev)*mrk;
+  target==0 && mrlev<0.00001 ? (
+    mrlev=0; mrwas ? (mrclear=1; mrwas=0;);
+  ) : (
+    mrclear ? mr_clear(); mrwas=1;
+    send=target>0 ? 0.18 : 0;
+    il=mr_diffuse(mrap,mrst[24],send*lin);
+    il=mr_diffuse(mrap+4096,mrst[25],il);
+    ir=mr_diffuse(mrap+8192,mrst[26],send*rin);
+    ir=mr_diffuse(mrap+12288,mrst[27],ir);
+    mrapos=(mrapos+1)&4095;
+    r0=mrbuf[(mrpos-mrst[0])&16383];
+    r1=mrbuf[16384+((mrpos-mrst[1])&16383)];
+    r2=mrbuf[32768+((mrpos-mrst[2])&16383)];
+    r3=mrbuf[49152+((mrpos-mrst[3])&16383)];
+    r4=mrbuf[65536+((mrpos-mrst[4])&16383)];
+    r5=mrbuf[81920+((mrpos-mrst[5])&16383)];
+    r6=mrbuf[98304+((mrpos-mrst[6])&16383)];
+    r7=mrbuf[114688+((mrpos-mrst[7])&16383)];
+    mrst[16]+=mrdamp*(r0-mrst[16]); mrst[17]+=mrdamp*(r1-mrst[17]);
+    mrst[18]+=mrdamp*(r2-mrst[18]); mrst[19]+=mrdamp*(r3-mrst[19]);
+    mrst[20]+=mrdamp*(r4-mrst[20]); mrst[21]+=mrdamp*(r5-mrst[21]);
+    mrst[22]+=mrdamp*(r6-mrst[22]); mrst[23]+=mrdamp*(r7-mrst[23]);
+    f0=mrst[8]*mrst[16]; f1=mrst[9]*mrst[17]; f2=mrst[10]*mrst[18]; f3=mrst[11]*mrst[19];
+    f4=mrst[12]*mrst[20]; f5=mrst[13]*mrst[21]; f6=mrst[14]*mrst[22]; f7=mrst[15]*mrst[23];
+    // Fast Walsh-Hadamard transform / sqrt(8) is an energy-preserving feedback matrix.
+    a0=f0+f1; a1=f0-f1; a2=f2+f3; a3=f2-f3; a4=f4+f5; a5=f4-f5; a6=f6+f7; a7=f6-f7;
+    b0=a0+a2; b1=a1+a3; b2=a0-a2; b3=a1-a3; b4=a4+a6; b5=a5+a7; b6=a4-a6; b7=a5-a7;
+    mrbuf[mrpos]=il+0.353553390593*(b0+b4);
+    mrbuf[16384+mrpos]=ir+0.353553390593*(b1+b5);
+    mrbuf[32768+mrpos]=-il+0.353553390593*(b2+b6);
+    mrbuf[49152+mrpos]=ir+0.353553390593*(b3+b7);
+    mrbuf[65536+mrpos]=il+0.353553390593*(b0-b4);
+    mrbuf[81920+mrpos]=-ir+0.353553390593*(b1-b5);
+    mrbuf[98304+mrpos]=il+0.353553390593*(b2-b6);
+    mrbuf[114688+mrpos]=ir+0.353553390593*(b3-b7);
+    mrpos=(mrpos+1)&16383;
+    wl=r0+r1-r2+r3-r4+r5-r6-r7;
+    wr=r0-r1+r2+r3+r4-r5-r6-r7;
+    wet=0.36*mrlev;
+    fx_l=lin*(1-0.32*mrlev)+wet*wl;
+    fx_r=rin*(1-0.32*mrlev)+wet*wr;
+  );
+);
 
 function mod_input(cc)
 (
@@ -169,25 +261,29 @@ meter_decay = exp(log(0.001) / (0.4 * srate));
 drag_k = -1; last_k = -1; last_t = -10;
 dim = 0;
 undo_buf = 4000; undo_ok = 0;          // values saved before RANDOMIZE, for UNDO
-ubase = 12000; FACTORY_COUNT = 15; USLOTS = 32; US = 96;    // 24 name characters, 64 slider positions
-cur_idx = 0; user_cur = -1; name_edit = 0;
-strcpy(#cur_name, "Init");
-ui_ = 0; loop(USLOTS, ubase[ui_ * US] = -1; ui_ += 1; );
+ubase = 30000; FACTORY_COUNT = 15; USLOTS = 256; US = 96;    // 24 name characters, 64 slider positions
+bankbase=55000;
+preset_mem_ready!=1 ? (
+  cur_idx=0; user_cur=-1; name_edit=0; bank_edit=-1;
+  memset(bankbase,0,200); strcpy(#cur_name,"Init");
+  ui_=0; loop(USLOTS,ubase[ui_*US]=-1;ui_+=1;);
+  preset_mem_ready=1;
+);
 
 function par(k, mn, mx, st, df)
 (
   pmn[k] = mn; pmx[k] = mx; pst[k] = st; pdf[k] = df; plg[k] = 0;
 );
 
-par(1, 0, 8, 1, 0);       par(2, 5, 95, 1, 50);     par(3, 0, 8, 1, 0);
+par(1, 0, 20, 1, 0);      par(2, 5, 95, 1, 50);     par(3, 0, 20, 1, 0);
 par(4, 0, 50, 0.1, 7);    par(5, 0, 100, 1, 50);    par(6, -24, 24, 1, 0);
 par(7, 0, 100, 1, 30);    par(8, 0, 40, 0.5, 12);   par(9, -2, 2, 1, 0);
 par(10, 80, 12000, 1, 800); plg[10] = 1;
 par(11, 0, 100, 1, 35);   par(12, 0, 9, 1, 0);      par(13, 0, 6, 0.1, 2.5);
-par(14, 0, 3, 1, 1);      par(16, 0.5, 3, 0.05, 1.5);
+par(14, 0, 3, 1, 1);      par(15, 0, 201, 1, 0);    par(16, 0.5, 3, 0.05, 1.5);
 par(17, 1, 500, 1, 3);    par(18, 5, 2000, 1, 120); par(19, 0, 500, 1, 0);
 par(20, 0, 100, 1, 20);   par(21, 1, 10, 0.1, 5.5); par(22, 1, 12, 1, 2);
-par(23, 0, 1, 1, 1);      par(24, -24, 6, 0.1, -6); par(25, 0, 50, 0.5, 3);
+par(23, 0, 1, 1, 1);      par(24, -24, 6, 0.1, -9); par(25, 0, 50, 0.5, 3);
 par(26, 0, 100, 1, 60);   par(27, 0, 2, 1, 2);      par(28, 10, 300, 1, 70);
 par(29, 0, 5, 0.1, 2);    par(30, 0, 3, 0.05, 0);   par(31, 0, 50, 1, 10);
 par(32, 0, 1, 1, 0);      par(33, 0, 2, 1, 0);
@@ -203,7 +299,7 @@ par(55, 0, 100, 1, 0); par(56, 0, 100, 1, 50);
 par(57, -1, 121, 1, 2); par(58, 0.25, 4, 0.05, 1);
 par(59, 0, 100, 1, 0); par(60, 0, 100, 1, 50);
 par(61, 1, 127, 1, 127); par(62, 1, 127, 1, 127);
-par(63, 0, 8, 1, 0); par(64, 0, 8, 1, 0);
+par(63, 0, 12, 1, 0); par(64, 0, 12, 1, 0);
 
 function sat(x) local(y)
 (
@@ -212,7 +308,10 @@ function sat(x) local(y)
 );
 
 // -------- Dual stereo FX, in series. Independent controller curves --------
-// Four 32768-sample buffers per slot; state memory is separate from all synth tables.
+// Stereo FX delay buffers are independent of each other and the synth tables.
+// Reverb removed; its former ID 8 is now Flanger. Cup Mute and Flutter IDs are unchanged.
+function fx_valid_type(typ) (max(0,min(12,floor(typ+0.5))););
+
 function fx_reset(st, buf, typ)
 (
   memset(st, 0, 100);
@@ -230,7 +329,11 @@ function fx_char(typ, p) local(n)
   typ == 5 ? 0.1 + 2.9*n :
   typ == 6 ? 1 + 11*n :
   typ == 7 ? 1.2 + 3.8*n :
-  typ == 8 ? 0.4 + 2.6*n : 0;
+  typ == 9 ? 700+900*n :
+  typ == 10 ? 15+35*n :
+  typ == 8 ? 0.06+0.94*n :
+  typ == 11 ? 0.65+0.85*n :
+  typ == 12 ? n : 0;
 );
 
 function fx_read(buf, pos, delay) local(r,i,f)
@@ -243,7 +346,7 @@ function fx_read(buf, pos, delay) local(r,i,f)
 // Stereo outputs returned through fx_l, fx_r; all history is per-slot.
 function fx_run(st, buf, typ, lin, rin, target, param)
 local(d,c,p,rate,phase,dl,dr,wl,wr,a,hp1,hp2,nz,fc,k,g,a1,a2,a3,v1,v2,v3,
-      mono,env,q,j,ap,al,ar,dec,t0,t1,t2,t3,r0,r1,r2,r3,fb0,fb1,fb2,fb3,df)
+      mono,env,q,j,ap,al,ar,morph,bw,gainf,idx,mix,fbk,wear,drive,delaymod)
 (
   fx_l = lin; fx_r = rin;
   st[1] += (target-st[1])*mod_smooth;
@@ -311,25 +414,93 @@ local(d,c,p,rate,phase,dl,dr,wl,wr,a,hp1,hp2,nz,fc,k,g,a1,a2,a3,v1,v2,v3,
     v3 = rin-st[23]; v1 = a1*st[22]+a2*v3; v2 = st[23]+a2*st[22]+a3*v3;
     st[22]=2*v1-st[22]; st[23]=2*v2-st[23]; wr=1.35*k*v1+0.20*v2;
     fx_l=lin+0.85*d*(wl-lin); fx_r=rin+0.85*d*(wr-rin);
+  ) : typ == 9 ? (
+    g=tan($pi*min(c,srate*0.4)/srate); k=1.1;
+    a=1-exp(-2*$pi*min(2.2*c,srate*0.42)/srate);
+    st[28]+=a*(lin-st[28]); st[29]+=a*(rin-st[29]);
+    a1=1/(1+g*(g+k)); a2=g*a1; a3=g*a2;
+    v3=lin-st[21]; v1=a1*st[20]+a2*v3; v2=st[21]+a2*st[20]+a3*v3;
+    st[20]=2*v1-st[20]; st[21]=2*v2-st[21]; wl=0.28*st[28]+0.72*(1.35*k*v1+0.20*v2);
+    v3=rin-st[23]; v1=a1*st[22]+a2*v3; v2=st[23]+a2*st[22]+a3*v3;
+    st[22]=2*v1-st[22]; st[23]=2*v2-st[23]; wr=0.28*st[29]+0.72*(1.35*k*v1+0.20*v2);
+    fx_l=lin+d*(wl-lin); fx_r=rin+d*(wr-rin);
+  ) : typ == 10 ? (
+    phase=st[4]+c/srate; phase-=floor(phase); st[4]=phase;
+    q=0.5-0.5*cos(2*$pi*phase+0.35*sin(2*$pi*st[5]));
+    st[5]+=2.7/srate; st[5]-=floor(st[5]);
+    a=1-exp(-2*$pi*min(1800,srate*0.42)/srate);
+    st[6]+=a*(lin-st[6]); st[7]+=a*(rin-st[7]);
+    nz=0.07*d*q*(rand(2)-1);
+    fx_l=lin*(1-0.65*d*q)+0.22*d*q*(st[6]-lin)+nz*abs(lin);
+    fx_r=rin*(1-0.65*d*q)+0.22*d*q*(st[7]-rin)+nz*abs(rin);
   ) : typ == 8 ? (
-    // Damped four-line feedback delay network. MIDI controls send, not tail level.
-    t0=min(32766,max(1,floor(srate*0.0297)));
-    t1=min(32766,max(1,floor(srate*0.0371)));
-    t2=min(32766,max(1,floor(srate*0.0411)));
-    t3=min(32766,max(1,floor(srate*0.0533)));
-    r0=buf[(p-t0)&32767]; r1=buf[32768+((p-t1)&32767)];
-    r2=buf[65536+((p-t2)&32767)]; r3=buf[98304+((p-t3)&32767)];
-    a=rev_damp_k;
-    st[24]+=a*(r0-st[24]); st[25]+=a*(r1-st[25]);
-    st[26]+=a*(r2-st[26]); st[27]+=a*(r3-st[27]);
-    dec=max(0.4,c);
-    fb0=exp(-6.907755*t0/(srate*dec))*st[24]; fb1=exp(-6.907755*t1/(srate*dec))*st[25];
-    fb2=exp(-6.907755*t2/(srate*dec))*st[26]; fb3=exp(-6.907755*t3/(srate*dec))*st[27];
-    buf[p]=0.22*d*lin+0.5*(fb0+fb1+fb2+fb3);
-    buf[32768+p]=0.22*d*rin+0.5*(fb0-fb1+fb2-fb3);
-    buf[65536+p]=0.22*d*lin+0.5*(fb0+fb1-fb2-fb3);
-    buf[98304+p]=0.22*d*rin+0.5*(fb0-fb1-fb2+fb3);
-    fx_l=lin+0.42*(r0+r2-r1-r3); fx_r=rin+0.42*(r1+r2-r0-r3);
+    // Stereo flanger: short fractional delays and damped, bounded feedback.
+    phase = st[4] + c/srate; phase -= floor(phase); st[4] = phase;
+    dl = srate*(0.0028 + 0.0023*sin(2*$pi*phase));
+    dr = srate*(0.0028 + 0.0023*sin(2*$pi*phase + $pi*0.5));
+    wl = fx_read(buf,p,dl); wr = fx_read(buf+32768,p,dr);
+    st[24] += fl_damp_k*(wl-st[24]); st[25] += fl_damp_k*(wr-st[25]);
+    fbk = 0.62*d;
+    buf[p] = lin + fbk*sat(st[24]);
+    buf[32768+p] = rin + fbk*sat(st[25]);
+    mix = 0.48*d;
+    fx_l = lin + mix*(wl-lin); fx_r = rin + mix*(wr-rin);
+  ) : typ == 11 ? (
+    // Aye-Aye diphthong: three parallel TPT bandpass formants per channel.
+    // CC/AT controls the AH-to-EE sweep; the character parameter scales formant Q.
+    // At zero MIDI depth the input is unchanged. The vowel mix develops early.
+    morph = max(0,min(1,(d-0.12)/0.88));
+    mix = 0.94*min(1,3.5*d);
+    wl = wr = 0; j = 0;
+    loop(3,
+      fc = j == 0 ? 850*pow(320/850,morph) :
+           j == 1 ? 1200*pow(2250/1200,morph) : 2850+250*morph;
+      bw = j == 0 ? 145 : j == 1 ? 200 : 290;
+      gainf = j == 0 ? 1.15 : j == 1 ? 1.0 : 0.55;
+      fc = min(fc,srate*0.40);
+      k = max(0.06,min(1.5,bw/(fc*c)));
+      g = tan($pi*fc/srate);
+      a1 = 1/(1+g*(g+k)); a2 = g*a1; a3 = g*a2;
+      idx = 30+4*j;
+      v3 = lin-st[idx+1]; v1 = a1*st[idx]+a2*v3; v2 = st[idx+1]+a2*st[idx]+a3*v3;
+      st[idx] = 2*v1-st[idx]; st[idx+1] = 2*v2-st[idx+1];
+      wl += gainf*k*v1;
+      v3 = rin-st[idx+3]; v1 = a1*st[idx+2]+a2*v3; v2 = st[idx+3]+a2*st[idx+2]+a3*v3;
+      st[idx+2] = 2*v1-st[idx+2]; st[idx+3] = 2*v2-st[idx+3];
+      wr += gainf*k*v1;
+      j += 1;
+    );
+    fx_l = lin + mix*(wl-lin); fx_r = rin + mix*(wr-rin);
+  ) : typ == 12 ? (
+    // Lo-Fi Tape: original Mellotron-inspired coloration (not a sample player).
+    // Common wow/flutter delay preserves stereo image. Wear depends on MIDI depth and AGE.
+    wear = d*(0.20+0.80*c);
+    st[4] += 0.61/srate; st[4] -= floor(st[4]);
+    st[5] += 5.7/srate; st[5] -= floor(st[5]);
+    st[6] += 0.23/srate; st[6] -= floor(st[6]);
+    delaymod = wear*(0.00072*sin(2*$pi*st[4]) + 0.00012*sin(2*$pi*st[5]+0.4*sin(2*$pi*st[6])));
+    dl = srate*(0.0022+delaymod);
+    wl = fx_read(buf,p,dl); wr = fx_read(buf+32768,p,dl);
+    buf[p] = lin; buf[32768+p] = rin;
+    // Gentle two-pole high-frequency loss, low-end rolloff and compensated saturation.
+    fc = min(srate*0.42,14000*pow(0.25,wear));
+    a = 1-exp(-2*$pi*fc/srate);
+    st[24] += a*(wl-st[24]); st[25] += a*(wr-st[25]);
+    st[26] += a*(st[24]-st[26]); st[27] += a*(st[25]-st[27]);
+    a = 1-exp(-2*$pi*(18+105*wear)/srate);
+    st[28] += a*(st[26]-st[28]); st[29] += a*(st[27]-st[29]);
+    wl = st[26]-st[28]; wr = st[27]-st[29];
+    drive = 1+1.6*wear;
+    wl = sat(drive*wl)/(1+0.65*(drive-1));
+    wr = sat(drive*wr)/(1+0.65*(drive-1));
+    // Hiss is very quiet and follows the played signal; no persistent idle noise.
+    mono = max(abs(wl),abs(wr));
+    st[9] += air_env_k*(mono-st[9]);
+    nz = rand(2)-1; st[10] += air_hp_k*(nz-st[10]);
+    q = 0.012*wear*min(1,st[9]*2)*(nz-st[10]);
+    // Crossfade into a single tape head early, avoiding a sustained chorus-like blend.
+    mix = min(1,5*d);
+    fx_l = lin + mix*(wl+q-lin); fx_r = rin + mix*(wr+q-rin);
   );
   st[3]=(p+1)&32767;
 );
@@ -367,6 +538,284 @@ function update_names() local(s, n)
   );
 );
 
+// Prepare identical band-limited mip levels from the real-valued cycle in fb.
+function wt_build(slot) local(rs,i,L,hm,k,tb,pk,sc)
+(
+  rs=4; wt_ok[slot]=0;
+  fft(fb, 2048);
+  fft_permute(fb, 2048);
+  memcpy(sp, fb, 4096);
+  L = 0;
+  loop(NL,
+    hm = max(1, floor(HC / pow(2, L)));
+    memcpy(fb, sp, 4096);
+    k = hm + 1;
+    while (k <= 2047 - hm) (
+      fb[2*k] = 0; fb[2*k + 1] = 0;
+      k += 1;
+    );
+    fb[0] = 0; fb[1] = 0;            // remove DC
+    fft_ipermute(fb, 2048);
+    ifft(fb, 2048);
+    tb = wt_base + (slot * NL + L) * 2049;
+    i = 0;
+    loop(2048, tb[i] = fb[2*i] / 2048; i += 1; );
+    tb[2048] = tb[0];
+    L += 1;
+  );
+  tb = wt_base + slot * NL * 2049;
+  pk = 0; i = 0;
+  loop(2048, pk = max(pk, abs(tb[i])); i += 1; );
+  (pk > 0.000001) ? (
+    sc = 0.9 / pk;
+    i = 0;
+    loop(NL * 2049, tb[i] *= sc; i += 1; );
+    wt_ok[slot] = 1;
+    rs = 1;
+  );
+  rs;
+);
+
+// Standard single-cycle waves: lossless signed 16-bit PCM copied from the supplied WAVs.
+// Hexadecimal chunks avoid reliance on long EEL string literals or external files.
+function wt_hex_digit(c) (c>=97 ? c-87 : c-48;);
+function wt_hex_chunk(str,offset) local(i,j,n,u)
+(
+  i=0;n=floor(strlen(str)/4);
+  loop(n,
+    j=4*i;
+    u=4096*wt_hex_digit(str_getchar(str,j))+256*wt_hex_digit(str_getchar(str,j+1))+
+      16*wt_hex_digit(str_getchar(str,j+2))+wt_hex_digit(str_getchar(str,j+3));
+    u>=32768 ? u-=65536;
+    fb[2*(offset+i)]=u/32768;
+    fb[2*(offset+i)+1]=0;
+    i+=1;
+  );
+);
+function wt_load_standard()
+(
+  wt_builtin_ready!=1 ? (
+    // Slots 0 and 1 retain their original file-loader identities.
+    // Accordion
+    wt_hex_chunk("00000c15180523a92edd398143754ca054ea5c41629767e56c286f62719972d9733272b771806fa46d416a7267546403609d5d3a59f456e0541051954f7a4dc84c824baa4b3e4b384b8e4c384d264e4c4f9a5100526e53d5552756565759582458b358ff590758cc584f579456a45585544052e151714ffd4e8d4d2e4be94ac549c948fc486047f847c447c247f0484848c4495e4a0d4aca4b8c4c4b4cfe4d9e4e244e8b4ecf4eec4ee04eac4e504dd04d2e4c6f4b994ab349c348cf47df46fa4625456644c2443b43d6439243714371439043cc441f448644fb457945f9467746eb475147a547e34806480e47fa47c8477a4711469245fd455944a943f3433b",0);
+    wt_hex_chunk("428741db413b40ad40323fcf3f843f523f3a3f3b3f543f813fbf400c406240bf411c417641c942104248426e4281427d4263423241eb4190412340a7401f3f8e3ef93e633dd13d473cc73c553bf33ba43b693b433b313b323b463b6a3b9c3bd83c1c3c633cab3cef3d2d3d603d873d9e3da53d993d7b3d4b3d093cb63c553be83b723af63a7639f7397c3907389c383d37ec37ab377a375b374d374f3760377e37a737d8380f3848388138b638e5390a392539323930391f38fe38ce388f384237e93787371d36af363f35d0356434ff34a33451340c33d533ad33933387338a339933b233d533fe342c345b348834b234d634f13502350734ff34ea34c73497",128);
+    wt_hex_chunk("3459341133be33643303329f323b31d73178311f30cd3086304b301b2ff82fe32fda2fdc2fea3000301e30413067308e30b330d430ef3103310c310b30fe30e630c030903054300e2fc02f6c2f122eb72e5b2e012dab2d5b2d132cd42c9f2c762c582c462c3e2c412c4e2c622c7c2c9a2cba2cda2cf92d132d272d332d372d312d202d042cdd2cab2c712c2d2be32b932b3f2aea2a952a4329f529ac296b2933290528e128c728b728b228b528c128d328ea2904291f293a295229662974297b2979296f295a293b291228e128a62865281d27d12782273226e32697264f260e25d325a1257725582541253525312535253f25502564257b259225a825bb25ca",256);
+    wt_hex_chunk("25d325d425ce25bf25a62585255b252824ee24ad2468241f23d42389233f22f822b6227a2245221821f421d821c521bb21b821bd21c721d621e821fb220f2221222f2239223d223a222f221b220021db21af217b2141210120be207720301fe91fa31f621f251eee1ebe1e961e761e5e1e4f1e471e461e4b1e551e631e731e831e931ea11eab1eb01eaf1ea71e971e801e611e391e0b1dd61d9b1d5c1d191cd51c911c4d1c0c1bcf1b981b661b3b1b181afc1ae81adc1ad61ad71add1ae71af41b021b101b1c1b261b2b1b2b1b251b181b041ae81ac41a9a1a681a3119f619b61975193318f118b11874183c180917dd17b7179917821773176a1767176a1771",384);
+    wt_hex_chunk("177b17871793179e17a617ab17ac17a6179a1787176d174c172416f516c016861649160915c815881548150c14d414a11474144d142e1415140413fa13f513f613fc1404140e14191423142b142f142e1428141c140913ee13cd13a413751340130612c912891247120611c7118b1153112010f310cd10ae10961086107c1079107b1081108a109510a010a910b010b310b110a9109a10831065103f10120fde0fa40f650f230edf0e990e550e130dd50d9d0d6a0d3f0d1b0d000ced0ce20cdf0ce20cea0cf60d050d150d240d300d380d3b0d360d280d120cf20cc80c950c590c150bca0b7a0b270ad20a7e0a2d09e1099b095f092c090408e808d908d508dd",512);
+    wt_hex_chunk("08ef0909092a09500977099d09bf09d909ea09ee09e409c8099a09590904089d0824079c0706066705c2051c047a03e0035602df0281024202270233026a02cf0364042905200647079b091a0abf0c860e691062126a14781687188f1a871c6a1e301fd5215122a223c424b5257325fe26572681267d264f25fd258a24fc245a23a922ef2231217620c2201a1f811efb1e8a1e2f1deb1dbf1da81da61db71dd71e041e3a1e761eb51ef11f2a1f5a1f801f9a1fa51fa21f8e1f6b1f381ef81eab1e531df31d8e1d261cbd1c571bf51b9b1b4a1b041aca1a9d1a7d1a6a1a631a671a761a8c1aa91ac91aec1b0e1b2d1b471b5b1b661b681b5f1b4b1b2c1b021ace",640);
+    wt_hex_chunk("1a901a4b19fe19ae195a190618b31864181917d6179a1767173e171f170b170016fe170517121725173c1754176d1783179717a517ad17ad17a4179217771753172616f016b41671162a15e11596154b150314be147f1446141513ec13cc13b413a6139f13a113a813b513c613d913ed14001410141d14241425141e141013f913d913b21382134c131012cf128c1246120011bb1179113b110310d110a7108410691057104c1048104b1054106010701081109210a110ad10b510b710b310a81095107a1058102e0ffd0fc60f8a0f4b0f090ec60e830e420e050dcc0d990d6c0d460d280d110d020cfa0cf90cfd0d060d130d210d300d3f0d4b0d540d580d57",768);
+    wt_hex_chunk("0d4f0d410d2a0d0d0ce80cbc0c8a0c520c160bd70b970b560b160ad80a9e0a680a390a1009ee09d309c009b309ae09ae09b409bd09ca09d809e509f209fc0a030a040a0009f509e309ca09aa09830955092108e908ad086f082f07ef07b10776073f070c06e006ba069b06830673066906650667066e067806840692069f06aa06b206b606b506ae06a1068c0670064e062505f505c00587054b050d04ce048f0453041903e403b5038b0368034c033603280321031f0323032a03350341034e035a0364036b036d036a036003500339031b02f602cb029a0263022901ec01ae0170013200f700bf008c005f00370017fffeffecffe0ffdbffdbffe0ffe9fff4",896);
+    wt_hex_chunk("0000000c0017002000250025002000140002ffe9ffc9ffa1ff74ff41ff09fecefe90fe52fe14fdd7fd9dfd66fd35fd0afce5fcc7fcb0fca0fc96fc93fc95fc9cfca6fcb2fcbffccbfcd6fcddfce1fcdffcd8fccafcb4fc98fc75fc4bfc1cfbe7fbadfb71fb32faf3fab5fa79fa40fa0bf9dbf9b2f990f974f95ff952f94bf94af94ef956f961f96ef97cf988f992f999f99bf997f98df97df965f946f920f8f4f8c1f88af84ff811f7d1f791f753f717f6dff6abf67df656f636f61df60bf600f5fcf5fdf604f60ef61bf628f636f643f64cf652f652f64df640f62df612f5f0f5c7f598f562f528f4eaf4aaf469f429f3eaf3aef376f344f318f2f3f2d6f2bf",1024);
+    wt_hex_chunk("f2b1f2a9f2a8f2acf2b5f2c1f2d0f2dff2edf2faf303f307f306f2fef2eff2d8f2baf294f267f234f1fbf1bef17df13af0f7f0b5f076f03af003efd2efa8ef86ef6bef58ef4def49ef4bef53ef5fef6eef7fef90efa0efacefb5efb8efb4efa9ef97ef7cef59ef2feefdeec5ee87ee45ee00edbaed74ed31ecf0ecb4ec7eec4eec27ec07ebf0ebe2ebdbebdcebe3ebf0ec00ec13ec27ec3aec4bec58ec5fec61ec5aec4cec34ec14ebebebbaeb81eb42eafdeab5ea6aea1fe9d6e98fe94ce910e8dae8ade889e86ee85ce853e853e85be869e87de893e8ace8c4e8dbe8eee8fbe902e900e8f5e8e1e8c2e899e866e82ae7e7e79ce74de6fae6a6e652e602e5b5",1152);
+    wt_hex_chunk("e570e532e4fee4d4e4b5e4a1e498e49ae4a5e4b9e4d3e4f2e514e537e557e574e58ae599e59de596e583e563e536e4fce4b6e465e40be3a9e343e2dae272e20de1ade155e108e0c8e095e072e05ee05be066e080e0a6e0d6e10fe14be18ae1c6e1fce229e249e25ae258e241e215e1d1e176e105e07fdfe6df3ede8addcfdd11dc57dba6db04da76da03d9b1d983d97fd9a9da02da8ddb4bdc3cdd5edeafe02be1d0e396e579e771e979eb88ed96ef9ef197f37af541f6e6f865f9b9fae0fbd7fc9cfd31fd96fdcdfdd9fdbefd7ffd21fcaafc20fb86fae4fa3ef999f8faf864f7dcf763f6fcf6a7f666f638f61cf612f616f627f641f663f689f6b0f6d6f6f7",1280);
+    wt_hex_chunk("f711f723f72bf727f718f6fcf6d4f6a1f665f61ff5d3f582f52ef4d9f486f436f3ebf3a7f36bf338f30ef2eef2d8f2caf2c5f2c8f2d0f2dcf2ebf2fbf30af316f31ef321f31ef313f300f2e5f2c1f296f263f22bf1edf1abf167f121f0ddf09bf05cf022efeeefc1ef9bef7def66ef57ef4fef4def50ef57ef60ef6bef76ef7fef85ef87ef84ef7aef6aef52ef33ef0deee0eeadee75ee39edfaedb9ed77ed37ecfaecc0ec8bec5cec33ec12ebf7ebe4ebd8ebd2ebd1ebd5ebddebe7ebf2ebfcec04ec0aec0bec06ebfcebebebd2ebb3eb8ceb5feb2ceaf4eab8ea78ea38e9f7e9b7e97ae940e90be8dce8b4e893e879e866e85ae854e855e85ae862e86de879",1408);
+    wt_hex_chunk("e885e88fe896e899e896e88de87ee867e849e823e7f7e7c4e78ce74fe70fe6cde68be64ae60ae5cfe598e566e53ce518e4fce4e8e4dbe4d5e4d5e4dae4e4e4f0e4fee50ce519e523e529e52ae524e518e504e4e8e4c5e49ae468e431e3f4e3b3e36fe32be2e7e2a4e265e22ae1f5e1c7e19fe180e169e159e151e150e155e15fe16de17de18de19de1abe1b5e1bae1b9e1b1e1a2e18ae16ae142e112e0dbe09ee05de017dfd0df89df42deffdebfde85de51de25de00dde5ddd1ddc6ddc3ddc7ddd1dddfddf1de05de18de2ade39de43de48de45de3bde28de0cdde8ddbbdd86dd4add08dcc1dc77dc2cdbe1db98db53db12dad8daa5da7bda5ada41da32da2c",1536);
+    wt_hex_chunk("da2dda36da45da58da6eda85da9cdab0dac1dacbdacfdacbdabfdaa8da89da5fda2dd9f2d9b1d969d91dd8ced87ed82fd7e3d79bd75ad71fd6eed6c5d6a6d691d687d685d68cd69ad6aed6c6d6e1d6fcd716d72dd73fd74bd74ed749d739d71fd6fbd6cdd695d654d60bd5bdd56bd516d4c1d46dd41dd3d3d38fd355d323d2fcd2e0d2cfd2c9d2cdd2d9d2edd307d326d346d366d384d39ed3b2d3bfd3c2d3bad3a8d38ad361d32cd2edd2a5d255d1ffd1a5d149d0eed094d040cff2cfaccf70cf40cf1acf02cef5cef4cefdcf11cf2ccf4dcf72cf99cfbfcfe2d000d016d024d026d01dd008cfe5cfb5cf7acf33cee1ce88ce29cdc5cd61ccfdcc9ccc42cbef",1664);
+    wt_hex_chunk("cba7cb69cb39cb16cb01caf9cafecb0fcb2acb4ecb78cba5cbd4cc02cc2bcc4ecc67cc76cc79cc6dcc53cc2bcbf4cbafcb5dcb01ca9cca30c9c1c951c8e3c879c817c7bec771c732c702c6e1c6d0c6cec6dbc6f6c71bc74ac77fc7b8c7f1c828c859c882c8a0c8b1c8b3c8a5c886c855c814c7c3c764c6f9c684c609c58ac50ac48ec418c3abc34ac2f7c2b5c285c267c25bc262c279c2a0c2d3c311c355c39dc3e4c428c464c496c4bac4cec4cfc4bdc497c45cc40dc3abc339c2b9c22fc19dc107c072bfe1bf59beddbe70be15bdcebd9dbd83bd7fbd92bdb8bdf0be37be8abee4bf41bf9ebff4c041c07fc0acc0c5c0c6c0aec07cc031bfcebf53bec5be25",1792);
+    wt_hex_chunk("bd79bcc5bc0dbb57baa7ba03b96eb8efb886b838b806b7f2b7fab81db85bb8afb915b989ba07ba87bb05bb7abbe1bc34bc70bc8fbc8fbc6ebc2abbc5bb3eba9ab9dbb906b821b731b63db54db467b391b2d2b230b1b0b154b120b114b131b175b1dcb262b302b3b5b474b536b5f3b6a2b73cb7b8b810b83eb83cb808b7a0b704b637b53bb417b2d2b173b003ae8fad1fabc0aa7ba95ca86ca7b1a734a6f9a701a74da7dca8a7a9aaaad9ac2bad92af00b066b1b4b2dab3c8b472b4c8b4c2b456b37eb238b086ae6babf0a920a60ca2c69f639bfd98ac958e92bf905c8e808d498cce8d278e67909e93d8981b9d69a3bfab16b360bc8bc67fd123dc57e7fbf3eb",1920);
+    wt_build(2);
+    // Brass
+    wt_hex_chunk("000007e90fc6178c1f2f26a52de334df3b9141f047f74d9f52e357c05c33603c63d8670b69d46c386e386fda7123721672bc73187332730f72b6722d717a70a16fa96e976d6e6c336ae96993683466ce656263f46282610f5f9a5e255caf5b3959c3584d56d7556153eb527751034f914e204cb34b4849e24881472445ce447f433741f840c03f913e6c3d4f3c3b3b303a2e3935384337583675359834c033ed331f3254318d30c930072f472e892dcd2d122c5a2ba32aee2a3c298c28e02836279126ef265225b925252496240b2386230522892212219f213020c4205c1ff61f921f311ed11e711e131db51d581cfb1c9d1c401be31b851b281acc1a701a15",0);
+    wt_hex_chunk("19bc1964190e18b91867181817cb1781173a16f616b41675163915ff15c71590155c152814f614c414921461142f13fd13ca13971364133012fb12c61290125b122511f011bc11881155112410f410c61099106e1046101f0ff90fd60fb40f940f750f570f3a0f1d0f010ee50ec90eac0e900e720e540e350e150df50dd40db20d900d6e0d4c0d290d070ce60cc50ca50c870c690c4d0c320c180c000be90bd40bbf0bac0b9a0b880b770b660b550b440b330b210b0f0afc0ae90ad40abf0aaa0a930a7c0a650a4d0a350a1d0a0509ee09d709c109ac09980984097209610951094309350928091c0910090508fb08f008e608db08d008c408b808ab089e0890",128);
+    wt_hex_chunk("0881087108610850083f082d081c080a07f807e707d707c607b707a8079b078e07820777076d0764075b0754074c0745073e07380731072a0722071a0712070906ff06f506e906de06d106c406b706aa069c068e068106730667065a064f0644063906300627062006190612060d0608060305fe05fa05f505f105ec05e705e105db05d405cd05c505bc05b305a9059f05940589057f05740569055e0554054a054105390531052a0523051e051905140510050d050a05070504050104fe04fb04f704f304ef04e904e404dd04d604cf04c704be04b504ac04a3049a04910489048004780471046a0464045f045a04560452044f044c044a0448044604450443",256);
+    wt_hex_chunk("0441043e043c043904350431042c04270421041b0414040d040603fe03f603ef03e703e003d903d203cc03c703c203be03ba03b703b403b203b003af03ae03ad03ac03aa03a903a803a603a303a0039d039903950390038a0384037e03780371036b0364035e03570351034c03470342033e033b0338033603340332033103300330032f032f032e032d032c032b0329032603240320031c03180313030e0309030302fd02f802f202ec02e702e202dd02d902d502d102cf02cc02cb02c902c802c802c702c702c702c702c702c602c502c402c302c102be02bb02b802b402b002ab02a702a2029c02970292028d028802840280027c02790276027402720271",384);
+    wt_hex_chunk("0270026f026f026f026f026f026f026f026f026e026d026c026b026802660263025f025c02570253024e024a02450240023c023802340230022d022a02280226022502240223022302230223022302240224022402240224022302220220021f021c021902160213020f020b0207020201fe01fa01f601f201ee01eb01e801e601e401e301e101e101e001e001e101e101e201e201e201e301e301e301e201e101e001de01dc01d901d701d301d001cc01c801c401c001bc01b901b501b201af01ac01aa01a901a701a701a601a601a601a701a701a801a801a901a901a901a901a901a801a701a501a301a1019e019b019801940191018d018901860182017f",512);
+    wt_hex_chunk("017c0179017701750174017301720172017201730173017401740175017601760176017601760175017401730171016e016c016901660162015f015c015801550152014f014c014a0148014601450144014401430144014401450145014601470148014801480148014801470146014501430141013e013c013901350132012f012c0128012501230120011e011c011b011a0119011901190119011a011b011b011c011d011e011e011e011e011e011e011c011b0119011701150112010f010c010901060103010000fd00fb00f800f600f500f300f300f200f200f200f200f300f400f500f600f600f700f800f800f800f800f700f600f500f300f100ef00ec",640);
+    wt_hex_chunk("00e900e600e300e000dd00db00d800d500d300d200d000cf00ce00ce00ce00ce00ce00cf00d000d100d200d300d300d400d400d400d400d300d200d100cf00cd00cb00c900c600c300c000bd00ba00b800b500b300b100af00ae00ad00ac00ac00ac00ac00ad00ae00ae00af00b000b100b200b200b300b300b200b200b100af00ae00ac00aa00a700a400a2009f009c00990097009400920090008f008d008d008c008c008c008c008d008e008f00900091009100920093009300930093009200910090008e008c008a008700850082007f007d007a00770075007300710070006f006e006d006d006e006e006f006f00700071007200730074007400750075",768);
+    wt_hex_chunk("00740074007300710070006e006b0069006600640061005e005c005900570055005300520051005000500050005000510051005200530054005500560057005700570057005700560055005400520050004e004c0049004600440041003f003c003a00380037003500340034003300330034003400350036003700380039003a003a003b003b003b003b003a00390037003600340031002f002c002a0027002500220020001e001c001a00190018001800170017001800180019001a001b001c001d001e001e001f001f001f001e001e001d001b00190017001500130010000e000b00080006000400020000fffffffefffdfffdfffdfffdfffdfffeffff0000",896);
+    wt_hex_chunk("000000000001000200030003000300030003000200010000fffefffcfffafff8fff5fff2fff0ffedffebffe9ffe7ffe5ffe3ffe2ffe2ffe1ffe1ffe1ffe2ffe2ffe3ffe4ffe5ffe6ffe7ffe8ffe8ffe9ffe9ffe8ffe8ffe7ffe6ffe4ffe2ffe0ffdeffdbffd9ffd6ffd4ffd1ffcfffccffcaffc9ffc7ffc6ffc5ffc5ffc5ffc5ffc6ffc6ffc7ffc8ffc9ffcaffcbffccffccffcdffcdffccffccffcbffc9ffc8ffc6ffc4ffc1ffbfffbcffbaffb7ffb4ffb2ffb0ffaeffacffabffaaffa9ffa9ffa9ffa9ffa9ffaaffabffacffadffaeffafffafffb0ffb0ffb0ffb0ffafffaeffadffabffa9ffa7ffa4ffa2ff9fff9cff9aff97ff95ff92ff90ff8fff8dff8c",1024);
+    wt_hex_chunk("ff8cff8bff8bff8cff8cff8dff8eff8fff90ff91ff91ff92ff92ff93ff93ff92ff91ff90ff8fff8dff8bff89ff86ff83ff81ff7eff7bff79ff76ff74ff72ff70ff6fff6eff6dff6dff6dff6dff6eff6fff6fff70ff71ff72ff73ff74ff74ff74ff74ff73ff73ff71ff70ff6eff6cff69ff67ff64ff61ff5eff5cff59ff56ff54ff52ff51ff4fff4eff4eff4dff4dff4eff4eff4fff50ff51ff52ff52ff53ff54ff54ff54ff54ff53ff52ff51ff4fff4dff4bff48ff46ff43ff40ff3dff3aff37ff35ff33ff31ff2fff2eff2dff2cff2cff2cff2cff2dff2dff2eff2fff30ff31ff32ff32ff32ff32ff32ff31ff30ff2eff2dff2bff28ff25ff23ff20ff1dff1a",1152);
+    wt_hex_chunk("ff17ff14ff11ff0fff0dff0bff0aff09ff08ff08ff08ff08ff09ff0aff0aff0bff0cff0dff0eff0eff0eff0eff0dff0dff0bff0aff08ff05ff03ff00fefdfefafef7fef4fef1feeefeebfee9fee7fee5fee4fee2fee2fee2fee2fee2fee2fee3fee4fee5fee5fee6fee7fee7fee7fee7fee6fee5fee4fee2fee0feddfedbfed8fed4fed1fecefecbfec7fec4fec2febffebdfebbfebafeb9feb8feb8feb8feb8feb8feb9febafebbfebbfebcfebcfebdfebcfebcfebbfebafeb8feb6feb4feb1feaefeabfea8fea4fea1fe9efe9afe97fe94fe92fe8ffe8dfe8cfe8bfe8afe8afe8afe8afe8afe8bfe8cfe8cfe8dfe8dfe8efe8efe8efe8dfe8cfe8bfe89fe87",1280);
+    wt_hex_chunk("fe84fe81fe7efe7afe77fe73fe6ffe6cfe68fe65fe62fe5ffe5dfe5bfe59fe58fe57fe57fe57fe57fe57fe58fe58fe59fe59fe5afe5afe5afe59fe59fe57fe56fe54fe51fe4efe4bfe47fe44fe40fe3cfe38fe34fe30fe2dfe29fe27fe24fe22fe20fe1ffe1efe1dfe1dfe1dfe1efe1efe1efe1ffe1ffe20fe20fe1ffe1ffe1dfe1cfe1afe18fe15fe12fe0efe0afe06fe02fdfefdf9fdf5fdf1fdedfdeafde7fde4fde1fde0fddefdddfddcfddcfddcfddcfddcfdddfdddfdddfdddfdddfddcfddbfddafdd8fdd6fdd3fdd0fdccfdc8fdc4fdc0fdbbfdb6fdb2fdadfda9fda4fda1fd9dfd9afd98fd95fd94fd93fd92fd91fd91fd91fd91fd91fd91fd91fd91",1408);
+    wt_hex_chunk("fd90fd8ffd8efd8cfd8afd87fd84fd80fd7cfd78fd73fd6efd69fd64fd5efd59fd55fd50fd4cfd48fd45fd42fd3ffd3dfd3cfd3bfd3afd39fd39fd39fd39fd39fd38fd38fd37fd35fd34fd31fd2ffd2bfd27fd23fd1efd19fd14fd0efd08fd03fcfdfcf7fcf2fcedfce8fce4fce0fcdcfcdafcd7fcd5fcd4fcd3fcd2fcd1fcd1fcd0fcd0fccffccefcccfccafcc8fcc5fcc2fcbefcb9fcb4fcaffca9fca2fc9cfc95fc8ffc88fc82fc7cfc76fc70fc6bfc67fc63fc60fc5dfc5afc58fc57fc56fc54fc53fc52fc51fc50fc4efc4cfc49fc46fc42fc3efc39fc34fc2efc27fc20fc19fc11fc0afc02fbfafbf3fbecfbe5fbdffbd9fbd4fbcffbcbfbc7fbc4fbc2",1536);
+    wt_hex_chunk("fbbffbbdfbbbfbbafbb8fbb6fbb4fbb1fbaefbaafba6fba1fb9cfb96fb8ffb88fb80fb77fb6ffb66fb5dfb54fb4bfb42fb39fb31fb2afb23fb1cfb17fb11fb0dfb09fb05fb02fafffafcfaf9faf6faf3faf0faecfae7fae2faddfad6facffac7fabffab6faacfaa2fa97fa8cfa81fa77fa6cfa61fa57fa4dfa44fa3bfa33fa2cfa25fa1ffa19fa14fa0ffa0bfa06fa02f9fdf9f8f9f3f9eef9e7f9e0f9d9f9d0f9c7f9bcf9b1f9a6f999f98df97ff972f964f956f949f93cf92ff922f917f90bf901f8f7f8eef8e6f8def8d6f8cff8c8f8c2f8bbf8b4f8acf8a5f89cf893f889f87ef872f865f858f849f83af829f819f808f7f6f7e4f7d3f7c1f7b0f79ff78f",1664);
+    wt_hex_chunk("f77ff770f762f755f748f73cf730f725f71af710f705f6fbf6f0f6e4f6d8f6cbf6bdf6aff69ff68ef67cf668f654f63ff629f612f5fbf5e3f5cbf5b3f59bf584f56df556f541f52cf517f504f4f1f4dff4cdf4bcf4abf49af489f478f466f454f441f42cf417f400f3e8f3cef3b3f397f379f35bf33bf31af2f9f2d7f2b4f292f270f24ef22cf20bf1ebf1cbf1acf18ef170f154f137f11bf0fff0e3f0c6f0a9f08bf06cf04cf02af007efe1efbaef92ef67ef3aef0ceedceeabee78ee44ee10eddbeda5ed70ed3aed05ecd0ec9cec69ec36ec03ebd1eb9feb6eeb3ceb0aead8eaa4ea70ea39ea01e9c7e98be94ce90ae8c6e87fe835e7e8e799e747e6f2e69c",1792);
+    wt_hex_chunk("e644e5ebe590e534e4d8e47be41de3c0e363e305e2a8e24be1ede18fe12fe0cfe06ee00adfa4df3cded0de61ddeedd77dcfbdc7adbf5db6adadbda47d9aed911d86fd7cad720d674d5c4d512d45dd3a6d2eed233d177d0b9cff9cf37ce73cdaccce1cc13cb40ca68c98bc8a8c7bdc6cbc5d2c4d0c3c5c2b1c194c06fbf40be08bcc9bb81ba32b8dcb77fb61eb4b8b34db1e0b06faefdad89ac15aa9fa929a7b3a63da4c7a351a1dba0669ef19d7e9c0c9a9e993297cc966d951793cd9292916990578f5f8e868dd38d4a8cf18cce8ce88d448dea8edd902691c893c8962c98f59c289fc4a3cda840ad1db261b809be10c46fcb21d21dd95be0d1e874f03af817",1920);
+    wt_build(3);
+    // Buzz
+    wt_hex_chunk("0000090711fe1ad823842bf4341b3bec43594a5950e056e65c62614f65a669656c896f1070fc724e7309733272ce71e5707e6ea26c5b69b466b6636f5fe95c305852545a50544c4b484b445e408e3ce5396a3626331f305a2ddd2ba929c3282a26e025e4253424cd24ac24cd252b25bf26852775288929ba2b002c542dae2f09305e31a532d833f434f135cd36833711377337a937b2378d373b36be361635473454333f320e30c32f642df62c7d2afd297e2802268e252823d42294216e20631f771eab1e011d7b1d181cd91cbc1cc21ce91d2e1d8f1e0a1e9c1f401ff420b3217b2247231323db249d255325fc26942719278727de281b283e284628332804",0);
+    wt_hex_chunk("27ba275726db264825a124e7241d23472266217e20921fa51ebb1dd61cf91c271b631aaf1a0c197d190418a118541820180217fc180c1832186c18b91917198319fc1a7f1b0a1b991c2b1cbc1d4a1dd31e541eca1f351f901fdd2017204020552057204520201fe71f9c1f3f1ed21e571dce1d3a1c9d1bf81b4f1aa419f9194f18aa180c177616ea166b15f915961544150214d114b214a514a914bd14e21516155715a515fe165f16c8173617a71819188a18f8196119c31a1d1a6d1ab21ae91b131b2f1b3b1b381b251b031ad21a931a4619ed1988191a18a3182517a3171d1695160e158a1509148e141b13b0134f12fa12b01274124612251213120f1218",128);
+    wt_hex_chunk("122f1253128312bd1301134d139f13f7145314b1150f156b15c5161a166916b016ef1724174e176d177f1785177e176a174a171d16e516a1165415fe159f153b14d1146313f41383131412a7123d11d9117c112610da1097105e1031100f0ff90fef0ff10ffe101710391066109b10d8111c116411b11200125012a012ef133a138113c213fc142f145914791490149b149c1492147d145d143313ff13c2137d133012dd1285122811c91169110910a9104d0ff40fa00f520f0c0ecd0e970e6a0e470e2e0e200e1c0e220e320e4b0e6e0e980eca0f010f3f0f800fc4100a1050109610da111b1157118e11bf11e8120a12231233123a1237122a121411f411cc",256);
+    wt_hex_chunk("119b1162112210dc109110420fef0f9b0f460ef10e9e0e4d0e010db90d760d3b0d070cda0cb60c9b0c890c810c810c8a0c9c0cb60cd80d010d300d640d9c0dd80e150e540e930ed10f0d0f450f7a0fa90fd20ff4100f1023102e1030102a101b10040fe40fbc0f8d0f580f1c0edb0e960e4e0e030db60d6a0d1e0cd40c8d0c4a0c0b0bd20b9f0b720b4e0b310b1c0b0f0b0b0b0f0b1b0b2e0b490b6a0b920bbe0bef0c240c5b0c940ccd0d060d3e0d730da50dd30dfb0e1e0e3b0e510e5f0e660e650e5c0e4b0e330e130dec0dbf0d8b0d530d160cd50c920c4d0c070bc10b7d0b3a0afa0abe0a870a550a290a0309e409cd09bd09b509b409bb09c909de09f9",384);
+    wt_hex_chunk("0a1a0a410a6c0a9a0acc0aff0b340b690b9d0bcf0bff0c2c0c540c780c960cad0cbf0cc90ccc0cc80cbd0cab0c910c710c4a0c1e0bec0bb60b7c0b3f0b000ac00a7f0a3f0a0009c309890954092208f608d008af08960883087708730875087e088e08a408c008e109070930095d098c09bd09ee0a1f0a4f0a7d0aa90ad10af40b130b2d0b410b4e0b550b550b4f0b410b2d0b130af20acc0aa00a700a3b0a0409ca098e0952091508d9089f08670833080207d607ae078d0771075c074d07450743074807540765077c079907ba07df08070832085f088d08bc08ea091609410969098d09ac09c809dd09ee09f809fc09f909f009e109cb09b0098e0968093d",512);
+    wt_hex_chunk("090d08db08a5086d083507fb07c2078a0754072006f006c3069b0679065b06430632062606210623062a0637064a0662067f06a006c506ec07160742076e079a07c507ee0816083a085b0877088f08a208af08b608b708b208a70895087e08620840081907ee07c0078e075a072406ee06b70681064c061905e905bd059405700551053705230514050c050a050d05170526053a05530571059205b605dd06060630065a068406ad06d406f8071a0737075107660775077f07830782077b076d075b07420724070206db06b006820651061e05ea05b60581054d051b04ec04bf04950470044f0433041d040c040003fb03fb0401040c041d0433044d046b048c",640);
+    wt_hex_chunk("04b004d704fe052705500578059f05c405e60604061f063606480655065c065e065a06510641062d061305f405d105a9057e0551052004ef04bc04890456042503f503c8039e037703550337031e030a02fc02f302f102f302fb0309031b0332034d036b038d03b103d703fe0426044d0474049904bb04db04f8051005240534053e05430542053c0530051f050904ee04ce04aa04820456042903f903c8039603650334030402d602ab0284026002400225020f01fe01f201ec01ec01f001fa020a021d023602520271029302b702dd0303032a03510376039903ba03d803f20408041a0427042e0431042e04260418040503ed03d003af038a036103360308",768);
+    wt_hex_chunk("02d802a802770246021701e901bd0194016f014d01300117010300f500ec00e800ea00f100fd010e0123013d015a017a019c01c101e6020d02330258027c029e02bd02d902f103050314031f03240325031f0315030502f002d602b80296026f0246021a01ec01bd018c015c012c00fe00d100a70080005d003d0022000cfffcfff0ffe9ffe8ffecfff500020014002b00460064008500a800cd00f20118013e0162018501a501c301dd01f302050213021b021e021c0215020801f601df01c401a401800158012e010200d300a4007400440015ffe8ffbdff94ff6fff4dff30ff17ff03fef4feeafee6fee7feedfef8ff08ff1dff35ff51ff70ff92ffb6ffdb",896);
+    wt_hex_chunk("00000025004a006e009000af00cb00e300f8010801130119011a0116010c00fd00e900d000b30091006c00430018ffebffbcff8cff5cff2dfefefed2fea8fe80fe5cfe3cfe21fe0afdf8fdebfde4fde2fde5fdedfdfbfe0dfe23fe3dfe5bfe7bfe9efec2fee8ff0eff33ff58ff7bff9cffbaffd5ffecfffe000b00140018001700100004fff4ffdeffc3ffa3ff80ff59ff2fff02fed4fea4fe74fe43fe14fde6fdbafd91fd6afd48fd2afd10fcfbfcebfce1fcdbfcdcfce1fcecfcfbfd0ffd27fd43fd62fd84fda8fdcdfdf3fe1afe3ffe64fe86fea6fec3feddfef2ff03ff0fff16ff18ff14ff0bfefdfee9fed0feb3fe91fe6cfe43fe17fde9fdbafd89fd58",1024);
+    wt_hex_chunk("fd28fcf8fccafc9ffc76fc51fc30fc13fbfbfbe8fbdafbd2fbcffbd2fbd9fbe6fbf8fc0efc28fc46fc67fc8afcaffcd6fcfdfd23fd49fd6dfd8ffdaefdcafde3fdf6fe06fe10fe14fe14fe0efe02fdf1fddbfdc0fda0fd7cfd55fd2afcfcfcccfc9bfc6afc38fc07fbd7fbaafb7efb56fb32fb12faf7fae1fad0fac4fabefabdfac2faccfadcfaf0fb08fb25fb45fb67fb8cfbb3fbdafc02fc29fc4ffc73fc95fcb3fccefce5fcf7fd05fd0dfd0ffd0dfd04fcf6fce2fcc9fcabfc89fc62fc38fc0bfbdbfbaafb77fb44fb11fae0faaffa82fa57fa2ffa0cf9edf9d3f9bff9aff9a6f9a2f9a4f9abf9b8f9caf9e1f9fcfa1afa3cfa61fa88fab0fad9fb02fb29",1152);
+    wt_hex_chunk("fb50fb74fb95fbb3fbcdfbe3fbf4fbfffc05fc05fc00fbf4fbe3fbcdfbb1fb90fb6bfb41fb14fae5fab3fa7ffa4afa16f9e2f9aff97ef950f925f8fef8dcf8bef8a5f893f885f87ef87df881f88bf89af8aff8c9f8e6f908f92cf953f97cf9a6f9d0f9fafa23fa4afa6efa8ffaadfac6fadafae9faf3faf6faf4faecfaddfac9faaffa90fa6cfa43fa17f9e7f9b4f97ff949f912f8dcf8a6f872f840f812f7e7f7c0f79ef782f76bf759f74ef749f74af751f75ef771f789f7a5f7c6f7eaf812f83bf866f892f8bef8eaf914f93bf960f981f99ef9b6f9c9f9d6f9ddf9dff9daf9cef9bdf9a5f987f965f93df910f8e0f8acf876f83ef805f7cbf793f75bf725",1280);
+    wt_hex_chunk("f6f3f6c3f698f672f650f635f61ff610f607f604f608f612f623f638f654f673f697f6bff6eaf716f744f773f7a1f7cef7f9f821f846f867f884f89bf8acf8b8f8bdf8bbf8b3f8a4f88ff873f852f82af7fef7cdf799f761f727f6ebf6aef672f636f5fcf5c5f590f560f534f50ef4edf4d3f4bff4b1f4abf4abf4b2f4bff4d3f4edf50cf52ff557f583f5b1f5e1f612f643f674f6a3f6d0f6f9f71ff740f75cf772f782f78bf78df789f77df76af751f730f70af6def6acf677f63df600f5c1f581f540f500f4c1f484f44af414f3e2f3b6f38ff36ff355f343f338f334f337f341f353f36af388f3acf3d4f401f431f463f497f4ccf501f534f566f594f5bf",1408);
+    wt_hex_chunk("f5e6f607f622f637f645f64cf64bf643f633f61cf5fdf5d7f5abf579f542f506f4c6f483f43ff3f9f3b3f36ef32bf2eaf2adf275f241f214f1edf1cdf1b5f1a4f19bf19af1a1f1aff1c5f1e2f205f22df25bf28df2c2f2faf333f36cf3a5f3dcf411f442f46ef496f4b7f4d2f4e5f4f1f4f5f4f1f4e4f4cff4b2f48ef461f42ef3f5f3b6f373f32cf2e2f296f24af1fdf1b2f16af125f0e4f0a8f073f044f01ceffcefe5efd6efd0efd2efddeff1f00cf02ef057f086f0bbf0f3f12ff16df1acf1ebf228f264f29cf2d0f2fff328f34af364f376f37ff37ff377f365f34af326f2f9f2c5f28af247f1fff1b3f162f10ff0baf065f011efbeef6fef24eedeee9e",1536);
+    wt_hex_chunk("ee65ee34ee0cedecedd6edc9edc6edcdedddedf6ee18ee41ee72eea9eee5ef26ef6aefb0eff6f03cf080f0c1f0fff136f168f192f1b5f1cef1def1e4f1e0f1d2f1b9f196f169f133f0f4f0aef060f00cefb3ef57eef7ee97ee37edd8ed7bed23ecd0ec83ec3eec01ebcdeba3eb83eb6eeb64eb65eb70eb87eba7ebd1ec04ec3eec7fecc6ed11ed60edb0ee00ee4fee9ceee4ef28ef65ef9aefc7efe9f002f00ff011f007eff1efcfefa2ef69ef26eedaee84ee27edc3ed59ececec7dec0ceb9deb2feac5ea61ea02e9ace95fe91be8e3e8b6e896e882e87be881e893e8b2e8dce911e950e997e9e6ea3bea95eaf1eb4febadec09ec61ecb3ecffed43ed7dedad",1664);
+    wt_hex_chunk("edd1ede8edf1edededdbedbaed8ced50ed06ecb1ec50ebe5eb72eaf7ea76e9f2e96be8e3e85de7dbe75de6e6e678e613e5bae56de52ee4fde4dbe4c8e4c5e4d1e4ede517e54ee593e5e3e63de69fe708e776e7e7e859e8cae938e9a1ea02ea5beaa9eaeaeb1eeb43eb57eb5beb4eeb2feafeeabcea6aea07e995e916e88ae7f4e756e6b1e607e55ce4b1e408e363e2c6e232e1a9e12ee0c1e064e019dfe0dfbbdfa9dfabdfc0dfe9e023e070e0cbe136e1ace22de2b6e344e3d5e467e4f6e581e604e67de6e9e747e794e7cee7f4e804e7fee7e0e7ace75fe6fce683e5f4e551e49de3d9e307e22ae145e05bdf6ede82dd9adcb9dbe3db19da5fd9b8d925d8a9",1792);
+    wt_hex_chunk("d846d7fcd7cdd7bad7c2d7e5d822d879d8e7d96cda04daaddb63dc25dcedddb9de85df4de00ce0c0e164e1f6e271e2d2e317e33ee344e327e2e8e285e1ffe155e089df9dde92dd6cdc2cdad8d972d7fed682d503d383d20ad09ccf3dcdf2ccc1cbaccab9c9eac942c8c5c873c84ec857c88dc8efc97dca33cb0fcc0ccd28ce5bcfa2d0f7d252d3acd500d646d777d88bd97bda41dad5db33db54db33daccda1cd920d7d6d63dd457d223cfa6cce1c9dac696c31bbf72bba2b7b5b3b5afacaba6a7aea3d0a0179c91994a964c93a5915e8f828e1b8d328cce8cf78db28f0490f09377969b9a5a9eb1a39ea91aaf20b5a7bca7c414cbe5d40cdc7ce528ee02f6f9",1920);
+    wt_build(4);
+    // Flute
+    wt_hex_chunk("000000bc0179023602f203af046b052805e406a1075d081908d509910a4d0b090bc40c800d3b0df60eb10f6c102710e1119b1255130f13c91482153b15f416ac1765181d18d4198c1a431af91bb01c661d1c1dd11e861f3b1fef20a32156220a22bc236f242024d22583263326e32793284228f1299f2a4d2afa2ba62c532cfe2da92e542efe2fa7305030f831a0324732ee3394343934de3582362536c8376a380c38ad394d39ed3a8c3b2a3bc73c643d003d9c3e363ed13f6a4002409a413141c8425d42f24386441a44ac453e45cf465f46ef477d480b4898492449b04a3a4ac44b4d4bd54c5c4ce34d684ded4e714ef44f764ff7507850f7517651f35270",0);
+    wt_hex_chunk("52ec536753e2545b54d3554b55c1563756ac572057935805587658e6595559c45a315a9d5b095b745bdd5c465cae5d155d7a5ddf5e435ea65f085f6a5fca6029608760e46141619c61f7625062a96300635763ac6401645564a864f9654a659a65e96637668466d0671b676567ae67f7683e688468c9690e6951699469d56a166a566a946ad26b0f6b4b6b866bc06bf96c316c686c9e6cd46d086d3c6d6e6da06dd16e006e2f6e5d6e8b6eb76ee26f0c6f366f5f6f866fad6fd36ff8701d70407063708470a570c570e47102711f713c71587173718d71a671be71d671ec72027218722c723f7252726472757286729572a472b272bf72cc72d872e372ed72f7",128);
+    wt_hex_chunk("72ff7308730f7316731b732173257329732c732f73307331733273327331732f732d732a73267322731d73187312730b730472fc72f472ea72e172d772cc72c072b472a8729b728d727f72707261725172417230721f720d71fb71e871d471c171ac71987183716d715771407129711270fa70e270c970b07096707c70627047702c70116ff56fd86fbc6f9f6f826f646f466f286f096eea6ecb6eab6e8b6e6b6e4a6e296e086de76dc56da36d816d5f6d3c6d196cf66cd26caf6c8b6c666c426c1e6bf96bd46baf6b896b646b3e6b186af26acb6aa56a7e6a586a316a0a69e269bb6994696c6944691c68f468cc68a4687c6853682b680267da67b16788675f",256);
+    wt_hex_chunk("6736670d66e466bb66926668663f661665ec65c3659a65706547651d64f364ca64a06477644d642463fa63d063a7637d6354632a630162d762ae6284625b6231620861df61b5618c6163613a611160e860bf6096606d6044601b5ff25fca5fa15f795f505f285f005ed75eaf5e875e5f5e385e105de85dc05d995d715d4a5d235cfc5cd55cae5c875c605c395c135bec5bc65ba05b7a5b535b2e5b085ae25abc5a975a715a4c5a275a0259dd59b85993596e594a5925590158dd58b958955871584d5829580657e257bf579b577857555732570f56ed56ca56a7568556635640561e55fc55da55b85597557555535532551154ef54ce54ad548c546b544a542a",384);
+    wt_hex_chunk("540953e853c853a85387536753475327530752e752c752a75287526852485228520951ea51ca51ab518c516c514d512e510f50f050d150b2509350755056503750184ffa4fdb4fbc4f9e4f7f4f614f424f244f054ee74ec84eaa4e8c4e6d4e4f4e304e124df44dd54db74d984d7a4d5c4d3d4d1f4d004ce24cc34ca54c864c684c494c2b4c0c4bed4bcf4bb04b914b724b544b354b164af74ad84ab94a9a4a7a4a5b4a3c4a1d49fd49de49be499f497f495f493f491f48ff48df48bf489f487f485f483e481e47fd47dc47bb479a477a47584737471646f546d346b14690466e464c462a460845e645c345a1457e455c4539451644f344d044ac448944654442",512);
+    wt_hex_chunk("441e43fa43d643b2438d43694344432042fb42d642b1428b42664240421b41f541cf41a94183415c4136410f40e840c1409a4073404c40243ffc3fd43fac3f843f5c3f343f0b3ee23eb93e903e673e3e3e153deb3dc13d973d6d3d433d193cee3cc43c993c6e3c433c173bec3bc13b953b693b3d3b113ae53ab83a8c3a5f3a323a0539d839ab397d3950392238f438c73898386a383c380d37df37b037813752372336f436c4369536653635360535d535a535753545351434e334b334823451342033ef33bd338c335a332932f732c532933261322f31fd31cb319831663133310030ce309b3068303530022fce2f9b2f682f342f012ecd2e9a2e662e322dfe",640);
+    wt_hex_chunk("2dca2d962d622d2e2cfa2cc62c922c5d2c292bf52bc02b8c2b572b232aee2ab92a852a502a1b29e629b1297d2948291328de28a92874283f280a27d527a0276b2736270126cc26972662262d25f825c3258e2559252424ef24ba24852450241b23e623b1237c2347231222de22a922742240220b21d621a2216d2139210420d0209c206720331fff1fcb1f971f631f2f1efb1ec71e931e5f1e2c1df81dc51d911d5e1d2a1cf71cc41c911c5e1c2b1bf81bc51b931b601b2e1afb1ac91a971a641a321a0019ce199d196b1939190818d618a518741843181217e117b0177f174f171e16ee16be168d165d162d15fe15ce159e156f153f151014e114b214831454",768);
+    wt_hex_chunk("142513f713c8139a136b133d130f12e112b312861258122b11fd11d011a311761149111c10f010c31097106b103e10120fe60fbb0f8f0f630f380f0c0ee10eb60e8b0e600e350e0b0de00db60d8b0d610d370d0d0ce30cb90c900c660c3d0c130bea0bc10b980b6f0b460b1d0af50acc0aa40a7b0a530a2b0a0309db09b3098b0964093c091508ed08c6089f08780851082a080307dc07b5078e07680741071b06f506ce06a80682065c0636061005ea05c4059f05790553052e050804e304be04980473044e0428040303de03b90394036f034a0325030002dc02b70292026d0249022401ff01db01b60191016d0148012400ff00db00b60091006d00480024",896);
+    wt_hex_chunk("0000ffdcffb8ff93ff6fff4aff25ff01fedcfeb8fe93fe6ffe4afe25fe01fddcfdb7fd93fd6efd49fd24fd00fcdbfcb6fc91fc6cfc47fc22fbfdfbd8fbb2fb8dfb68fb42fb1dfaf8fad2faadfa87fa61fa3cfa16f9f0f9caf9a4f97ef958f932f90bf8e5f8bff898f872f84bf824f7fdf7d6f7aff788f761f73af713f6ebf6c4f69cf675f64df625f5fdf5d5f5adf585f55cf534f50bf4e3f4baf491f468f43ff416f3edf3c3f39af370f347f31df2f3f2c9f29ff275f24af220f1f5f1cbf1a0f175f14af11ff0f4f0c8f09df071f045f01aefeeefc2ef95ef69ef3def10eee4eeb7ee8aee5dee30ee03edd5eda8ed7aed4ded1fecf1ecc3ec95ec66ec38ec09",1024);
+    wt_hex_chunk("ebdbebaceb7deb4eeb1feaf0eac1ea91ea62ea32ea02e9d3e9a3e973e942e912e8e2e8b1e881e850e81fe7eee7bde78ce75be72ae6f8e6c7e695e663e632e600e5cee59ce569e537e505e4d2e4a0e46de43be408e3d5e3a2e36fe33ce309e2d6e2a2e26fe23be208e1d4e1a1e16de139e105e0d1e09de069e035e001dfcddf99df64df30defcdec7de93de5ede2addf5ddc0dd8cdd57dd22dceedcb9dc84dc4fdc1adbe5dbb0db7bdb46db11dadcdaa7da72da3dda08d9d3d99ed969d934d8ffd8cad895d860d82bd7f6d7c1d78cd757d722d6edd6b8d683d64fd61ad5e5d5b0d57bd547d512d4ddd4a9d474d440d40bd3d7d3a3d36ed33ad306d2d2d29ed26a",1152);
+    wt_hex_chunk("d236d202d1ced19ad166d133d0ffd0ccd098d065d032cffecfcbcf98cf65cf32cf00cecdce9ace68ce35ce03cdd1cd9fcd6dcd3bcd09ccd7cca6cc74cc43cc11cbe0cbafcb7ecb4dcb1dcaeccabbca8bca5bca2bc9fbc9cbc99bc96bc93cc90cc8ddc8aec87fc850c821c7f3c7c4c796c768c739c70cc6dec6b0c683c655c628c5fbc5cec5a1c574c548c51bc4efc4c3c497c46bc43fc414c3e9c3bdc392c367c33cc312c2e7c2bdc293c269c23fc215c1ebc1c2c199c170c147c11ec0f5c0ccc0a4c07cc054c02cc004bfdcbfb4bf8dbf66bf3fbf18bef1becabea4be7dbe57be31be0bbde5bdc0bd9abd75bd4fbd2abd05bce0bcbcbc97bc73bc4ebc2abc06",1280);
+    wt_hex_chunk("bbe2bbbebb9bbb77bb54bb30bb0dbaeabac7baa4ba82ba5fba3dba1ab9f8b9d6b9b4b992b970b94fb92db90bb8eab8c9b8a8b886b866b845b824b803b7e2b7c2b7a1b781b761b741b721b701b6e1b6c1b6a1b681b661b642b622b603b5e3b5c4b5a5b586b566b547b528b509b4eab4cbb4acb48eb46fb450b431b413b3f4b3d5b3b7b398b37ab35bb33db31eb300b2e1b2c3b2a4b286b268b249b22bb20cb1eeb1d0b1b1b193b174b156b138b119b0fbb0dcb0beb09fb081b062b044b025b006afe8afc9afaaaf8baf6daf4eaf2faf10aef1aed2aeb3ae94ae74ae55ae36ae16adf7add8adb8ad98ad79ad59ad39ad19acf9acd9acb9ac99ac79ac58ac38ac18",1408);
+    wt_hex_chunk("abf7abd6abb6ab95ab74ab53ab32ab11aaefaaceaaadaa8baa69aa48aa26aa04a9e2a9c0a99da97ba959a936a913a8f1a8cea8aba888a865a841a81ea7faa7d7a7b3a78fa76ba747a723a6ffa6dba6b6a692a66da648a623a5fea5d9a5b4a58fa569a544a51ea4f8a4d2a4ada486a460a43aa414a3eda3c7a3a0a379a352a32ba304a2dda2b6a28fa267a240a218a1f0a1c8a1a1a179a151a129a100a0d8a0b0a087a05fa036a00e9fe59fbc9f939f6a9f419f189eef9ec69e9d9e749e4b9e219df89dcf9da59d7c9d529d299cff9cd69cac9c839c599c309c069bdc9bb39b899b609b369b0d9ae39ab99a909a669a3d9a1499ea99c19998996e9945991c98f3",1536);
+    wt_hex_chunk("98ca98a19878984f982697fe97d597ad9784975c9734970c96e496bc9694966c9645961e95f695cf95a89582955b9535950e94e894c2949c94779451942c940793e293be939a93759351932e930a92e792c492a1927f925d923b921991f891d791b69195917591559135911690f790d890ba909c907e906190449028900b8fef8fd48fb98f9e8f848f6a8f508f378f1e8f068eee8ed78ec08ea98e938e7d8e688e548e3f8e2c8e188e058df38de18dd08dbf8daf8d9f8d908d818d738d658d588d4c8d408d348d298d1f8d168d0c8d048cfc8cf58cee8ce88ce38cde8cda8cd68cd38cd18ccf8cce8cce8ccf8cd08cd18cd48cd78cdb8cdf8ce58cea8cf18cf8",1664);
+    wt_hex_chunk("8d018d098d138d1d8d288d348d418d4e8d5c8d6b8d7a8d8b8d9c8dae8dc18dd48de88dfe8e148e2a8e428e5a8e738e8d8ea88ec48ee18efe8f1c8f3b8f5b8f7c8f9d8fc08fe39008902d9053907a90a190ca90f4911e9149917591a391d19200922f9260929292c492f8932c9362939893cf94079440947a94b594f1952e956c95aa95ea962b966c96af96f29737977c97c298099852989b98e59930997c99c99a179a669ab69b079b589bab9bff9c549ca99d009d579db09e099e649ebf9f1c9f799fd7a036a096a0f8a15aa1bda221a286a2eba352a3baa423a48ca4f7a563a5cfa63ca6aba71aa78aa7fba86da8e0a954a9c9aa3faab5ab2daba5ac1eac99",1792);
+    wt_hex_chunk("ad14ad90ae0dae8aaf09af88b009b08ab10cb18fb213b298b31db3a4b42bb4b3b53cb5c6b650b6dcb768b7f5b883b911b9a1ba31bac2bb54bbe6bc7abd0ebda3be38becfbf66bffec096c12fc1cac264c300c39cc439c4d6c574c613c6b3c753c7f4c896c938c9dbca7ecb22cbc7cc6ccd12cdb9ce60cf08cfb0d059d102d1acd257d302d3add45ad506d5b3d661d70fd7bed86dd91dd9cdda7ddb2edbe0dc91dd44ddf6deaadf5de011e0c5e17ae22fe2e4e39ae450e507e5bde674e72ce7e3e89be954ea0ceac5eb7eec37ecf1edabee65ef1fefd9f094f14ff20af2c5f380f43cf4f7f5b3f66ff72bf7e7f8a3f95ffa1cfad8fb95fc51fd0efdcafe87ff44",1920);
+    wt_build(5);
+    // Hollow
+    wt_hex_chunk("0000061a0c2f123a18361e1e23ee29a12f33349e39e03ef543d848884d00513e554059045c885fcb62cd658b68076a3f6c366deb6f5f7094718c724972cc73197332731a72d4726471cd711270376f416e326d0e6bd96a97694b67f966a56551640262b9617960465f225e0f5d0f5c235b4e5a8f59ea595d58ea58915852582c5820582c5850588a58da593e59b55a3c5ad35b775c265cdf5d9f5e655f2e5ff860c2618a624d630a63c0646c650d65a3662b66a56711676c67b867f2681c6835683e6836681d67f567bf677a672866ca666165ee657364f0646863dc634c62bb62296199610c60825ffd5f7f5f095e9a5e355ddb5d8b5d465d0e5ce25cc25caf",0);
+    wt_hex_chunk("5ca95caf5cc25ce05d0a5d3f5d7e5dc65e185e715ed05f365fa0600e607f60f1616361d5624562b2631b637f63de6436648764cf650f65466574659765b165c065c565c065b165996576654b651864dc64996450640163ad635662fb629d623f61df6181612460c96071601d5fce5f845f405f035ecd5e9f5e785e5a5e445e385e335e375e445e595e775e9b5ec75efa5f335f725fb65ffe6049609760e86139618b61dd622e627c62c863116356639663d164066435645d647f649964ac64b764bb64b764ac649a648064606439640c63da63a36367632762e5629f6258621061c7617f613760f160ae606d60305ff75fc25f925f695f445f265f0f5efe5ef4",128);
+    wt_hex_chunk("5ef05ef45efe5f0f5f265f435f665f8e5fbb5fed6023605c609960d761186159619b61dd621e625d629b62d6630d63416371639c63c363e363ff64146424642d6430642d6424641563ff63e563c563a063766348631762e262aa6271623561f961bc61806144610960d0609a60666036600a5fe25fbe5fa05f875f735f645f5c5f595f5c5f645f725f865f9f5fbd5fdf60066031605f609160c460fa6132616a61a361dc6214624b628062b362e46311633b63606382639e63b663c963d663df63e163df63d663c963b6639f63836362633d631562e962ba62896256622261ec61b66180614b611760e460b46086605b6033600f5fef5fd45fbd5fab5f9f5f97",256);
+    wt_hex_chunk("5f945f975f9f5fab5fbd5fd45fef600e60316058608260ae60dd610e6141617461a861dc620f6241627262a162cd62f6631c633f635d6378638e639f63ab63b363b563b363ab639f638e6378635e6340631e62f862d062a462776247621661e461b26180614e611d60ee60c16096606d6048602760095fef5fda5fc95fbd5fb65fb35fb65fbd5fc95fda5fef600960266047606c609460be60eb611a614a617a61ac61dd620e623e626c629962c362ea630f6330634d6366637b638c6398639f63a1639f6398638c637b6366634d6330630f62eb62c4629a626d623f621061e061af617e614e611e60f060c4609a6073604f602e60115ff85fe35fd25fc75fbf",384);
+    wt_hex_chunk("5fbd5fbf5fc75fd25fe35ff86011602e604f6073609a60c460f0611e614e617e61af61e06210623f626d629a62c462eb630f6330634d6366637b638c6398639f63a1639f6398638c637b6366634d6330630f62ea62c36299626c623e620e61dd61ac617a614a611a60eb60be6094606c6047602660095fef5fda5fc95fbd5fb65fb35fb65fbd5fc95fda5fef600960276048606d609660c160ee611d614e618061b261e462166247627762a462d062f8631e6340635e6378638e639f63ab63b363b563b363ab639f638e6378635d633f631c62f662cd62a162726241620f61dc61a861746141610e60dd60ae608260586031600e5fef5fd45fbd5fab5f9f5f97",512);
+    wt_hex_chunk("5f945f975f9f5fab5fbd5fd45fef600f6033605b608660b460e46117614b618061b661ec62226256628962ba62e96315633d63626383639f63b663c963d663df63e163df63d663c963b6639e63826360633b631162e462b36280624b621461dc61a3616a613260fa60c46091605f603160065fdf5fbd5f9f5f865f725f645f5c5f595f5c5f645f735f875fa05fbe5fe2600a60366066609a60d061096144618061bc61f96235627162aa62e263176348637663a063c563e563ff64156424642d6430642d6424641463ff63e363c3639c63716341630d62d6629b625d621e61dd619b6159611860d76099605c60235fed5fbb5f8e5f665f435f265f0f5efe5ef4",640);
+    wt_hex_chunk("5ef05ef45efe5f0f5f265f445f695f925fc25ff76030606d60ae60f16137617f61c762106258629f62e56327636763a363da640c643964606480649a64ac64b764bb64b764ac6499647f645d6435640663d163966356631162c8627c622e61dd618b613960e8609760495ffe5fb65f725f335efa5ec75e9b5e775e595e445e375e335e385e445e5a5e785e9f5ecd5f035f405f845fce601d607160c96124618161df623f629d62fb635663ad64016450649964dc6518654b6576659965b165c065c565c065b1659765746546650f64cf6487643663de637f631b62b2624561d5616360f1607f600e5fa05f365ed05e715e185dc65d7e5d3f5d0a5ce05cc25caf",768);
+    wt_hex_chunk("5ca95caf5cc25ce25d0e5d465d8b5ddb5e355e9a5f095f7f5ffd6082610c6199622962bb634c63dc646864f0657365ee666166ca6728677a67bf67f5681d6836683e6835681c67f267b8676c671166a5662b65a3650d646c63c0630a624d618a60c25ff85f2e5e655d9f5cdf5c265b775ad35a3c59b5593e58da588a5850582c5820582c5852589158ea595d59ea5a8f5b4e5c235d0f5e0f5f226046617962b96402655166a567f9694b6a976bd96d0e6e326f417037711271cd726472d4731a7332731972cc7249718c70946f5f6deb6c366a3f6807658b62cd5fcb5c8859045540513e4d00488843d83ef539e0349e2f3329a123ee1e1e1836123a0c2f061a",896);
+    wt_hex_chunk("0000f9e6f3d1edc6e7cae1e2dc12d65fd0cdcb62c620c10bbc28b778b300aec2aac0a6fca378a0359d339a7597f995c193ca921590a18f6c8e748db78d348ce78cce8ce68d2c8d9c8e338eee8fc990bf91ce92f29427956996b59807995b9aaf9bfe9d479e879fbaa0dea1f1a2f1a3dda4b2a571a616a6a3a716a76fa7aea7d4a7e0a7d4a7b0a776a726a6c2a64ba5c4a52da489a3daa321a261a19ba0d2a0089f3e9e769db39cf69c409b949af39a5d99d5995b98ef98949848980e97e497cb97c297ca97e3980b9841988698d89936999f9a129a8d9b109b989c249cb49d459dd79e679ef49f7ea003a081a0f7a166a1cba225a275a2baa2f2a31ea33ea351",1024);
+    wt_hex_chunk("a357a351a33ea320a2f6a2c1a282a23aa1e8a18fa130a0caa0609ff29f819f0f9e9d9e2b9dbb9d4e9ce59c819c229bca9b799b319af19aba9a8c9a699a4f9a409a3b9a409a4f9a679a8a9ab59ae89b249b679bb09bff9c539caa9d059d639dc19e219e7f9edc9f379f8f9fe3a032a07ca0c0a0fda133a161a188a1a6a1bca1c8a1cda1c9a1bca1a7a189a165a139a106a0cda08ea04aa0029fb79f699f189ec79e759e239dd29d849d389cef9caa9c6a9c2f9bfa9bcb9ba39b819b679b549b499b459b499b549b669b809ba09bc79bf49c269c5d9c999cd99d1b9d619da89df09e399e819ec99f0f9f529f939fd0a009a03ea06ea097a0bca0daa0f1a102a10c",1152);
+    wt_hex_chunk("a110a10ca102a0f1a0daa0bda09aa072a045a0139fdd9fa49f679f299ee89ea79e659e239de29da39d659d2a9cf39cbf9c8f9c649c3d9c1d9c019bec9bdc9bd39bd09bd39bdc9beb9c019c1b9c3b9c609c8a9cb89ce99d1e9d569d8f9dcb9e079e449e809ebc9ef79f309f669f9a9fca9ff6a01ea042a060a079a08da09ca0a4a0a7a0a4a09ca08ea07aa061a043a0219ffa9fcf9fa19f6f9f3c9f069ece9e969e5d9e249dec9db59d809d4d9d1c9cef9cc59ca09c7e9c629c4a9c379c2a9c219c1f9c219c2a9c379c4a9c619c7d9c9e9cc39ceb9d179d469d779daa9dde9e149e4a9e809eb59ee99f1c9f4c9f7a9fa59fcd9ff1a011a02ca043a055a061a069",1280);
+    wt_hex_chunk("a06ca069a061a055a043a02ca0119ff29fcf9fa89f7e9f529f239ef29ebf9e8c9e589e249df19dbf9d8e9d5f9d339d0a9ce49cc19ca39c889c729c619c559c4d9c4b9c4d9c559c619c729c889ca29cc09ce29d089d309d5c9d899db99dea9e1c9e4e9e809eb29ee39f129f3f9f6a9f939fb89fd99ff7a011a026a037a043a04aa04da04aa043a037a026a0119ff79fda9fb99f949f6c9f429f159ee69eb69e869e549e239df29dc29d949d679d3d9d169cf19cd09cb39c9a9c859c749c689c619c5f9c619c689c749c859c9a9cb39cd09cf19d159d3c9d669d939dc19df09e209e519e829eb29ee29f109f3c9f669f8d9fb19fd29fefa008a01da02ea039a041",1408);
+    wt_hex_chunk("a043a041a039a02ea01da0089fef9fd29fb19f8d9f669f3c9f109ee29eb29e829e519e209df09dc19d939d669d3c9d159cf19cd09cb39c9a9c859c749c689c619c5f9c619c689c749c859c9a9cb39cd09cf19d169d3d9d679d949dc29df29e239e549e869eb69ee69f159f429f6c9f949fb99fda9ff7a011a026a037a043a04aa04da04aa043a037a026a0119ff79fd99fb89f939f6a9f3f9f129ee39eb29e809e4e9e1c9dea9db99d899d5c9d309d089ce29cc09ca29c889c729c619c559c4d9c4b9c4d9c559c619c729c889ca39cc19ce49d0a9d339d5f9d8e9dbf9df19e249e589e8c9ebf9ef29f239f529f7e9fa89fcf9ff2a011a02ca043a055a061a069",1536);
+    wt_hex_chunk("a06ca069a061a055a043a02ca0119ff19fcd9fa59f7a9f4c9f1c9ee99eb59e809e4a9e149dde9daa9d779d469d179ceb9cc39c9e9c7d9c619c4a9c379c2a9c219c1f9c219c2a9c379c4a9c629c7e9ca09cc59cef9d1c9d4d9d809db59dec9e249e5d9e969ece9f069f3c9f6f9fa19fcf9ffaa021a043a061a07aa08ea09ca0a4a0a7a0a4a09ca08da079a060a042a01e9ff69fca9f9a9f669f309ef79ebc9e809e449e079dcb9d8f9d569d1e9ce99cb89c8a9c609c3b9c1b9c019beb9bdc9bd39bd09bd39bdc9bec9c019c1d9c3d9c649c8f9cbf9cf39d2a9d659da39de29e239e659ea79ee89f299f679fa49fdda013a045a072a09aa0bda0daa0f1a102a10c",1664);
+    wt_hex_chunk("a110a10ca102a0f1a0daa0bca097a06ea03ea0099fd09f939f529f0f9ec99e819e399df09da89d619d1b9cd99c999c5d9c269bf49bc79ba09b809b669b549b499b459b499b549b679b819ba39bcb9bfa9c2f9c6a9caa9cef9d389d849dd29e239e759ec79f189f699fb7a002a04aa08ea0cda106a139a165a189a1a7a1bca1c9a1cda1c8a1bca1a6a188a161a133a0fda0c0a07ca0329fe39f8f9f379edc9e7f9e219dc19d639d059caa9c539bff9bb09b679b249ae89ab59a8a9a679a4f9a409a3b9a409a4f9a699a8c9aba9af19b319b799bca9c229c819ce59d4e9dbb9e2b9e9d9f0f9f819ff2a060a0caa130a18fa1e8a23aa282a2c1a2f6a320a33ea351",1792);
+    wt_hex_chunk("a357a351a33ea31ea2f2a2baa275a225a1cba166a0f7a081a0039f7e9ef49e679dd79d459cb49c249b989b109a8d9a12999f993698d898869841980b97e397ca97c297cb97e4980e9848989498ef995b99d59a5d9af39b949c409cf69db39e769f3ea008a0d2a19ba261a321a3daa489a52da5c4a64ba6c2a726a776a7b0a7d4a7e0a7d4a7aea76fa716a6a3a616a571a4b2a3dda2f1a1f1a0de9fba9e879d479bfe9aaf995b980796b59569942792f291ce90bf8fc98eee8e338d9c8d2c8ce68cce8ce78d348db78e748f6c90a1921593ca95c197f99a759d33a035a378a6fcaac0aec2b300b778bc28c10bc620cb62d0cdd65fdc12e1e2e7caedc6f3d1f9e6",1920);
+    wt_build(6);
+    // Metallic
+    wt_hex_chunk("000008e811bb1a6222c72ad7328139b4406346834c0b50f5554158ed5bfe5e78606461ce62c063496377635c6306628661eb614560a2600d5f935f3c5f0f5f125f475fb1604e611c6217633a647d65d9674668bc6a326b9f6cfd6e436f6b707171507205729072ef73247332731b72e37291722871b0712d70a770236fa56f346ed36e866e4e6e2d6e246e316e556e8c6ed46f296f876fea704d70ac7102714c718671ac71bd71b67197715f710f70a8702c6f9d6eff6e556da36ced6c366b826ad56a32699c6915689e683a67e867a86779675a674a6745674967536760676d6777677c67786769674e672666ef66a9665565f46586650e648e6408637f62f6",0);
+    wt_hex_chunk("626f61ed61736103609f604960015fc95fa15f885f7e5f815f915fab5fcd5ff56021604d6078609e60c060d960e960ef60eb60db60c0609b606c60365ff85fb65f725f2c5ee85ea85e6d5e3a5e0f5dee5dd75dcc5dcc5dd75dec5e0b5e325e5e5e905ec45ef95f2c5f5c5f865faa5fc55fd65fdd5fd85fc85fad5f875f575f1e5ede5e985e4e5e015db35d665d1c5cd55c945c5a5c265bf95bd45bb65b9f5b8e5b815b785b715b6a5b625b585b485b335b175af15ac35a8a5a4759fa59a2594058d6586457eb576d56eb566755e3555f54de546153e95377530b52a6524951f251a25157511250d05091505450164fd84f964f514f064eb64e5f4e014d9b4d2e",128);
+    wt_hex_chunk("4cba4c404bbf4b3a4ab24a26499a490e488447fd477b46fe4688461945b1455344fc44ad4467442743ed43b94389435c4331430642db42ad427d4249421141d44191414a40fe40ae405940023fa93f4e3ef43e9c3e463df43da63d5f3d1e3ce43cb13c863c633c483c333c243c1b3c173c163c173c193c1b3c1b3c1a3c143c0b3bfd3bea3bd13bb33b8f3b673b3a3b093ad53a9f3a693a3239fd39c93999396c39443921390238ea38d638c838be38b838b638b538b638b738b738b538b038a738993886386d384d382737fa37c7378e3750370c36c5367b362f35e23595354934ff34b73472343233f533bc33883357332a330032d932b3328e326832423219",256);
+    wt_hex_chunk("31ee31be318b3152311430d1308830392fe52f8c2f2f2ece2e6b2e052d9f2d3a2cd52c722c122bb62b5e2b0b2abd2a742a3129f229b829832951292228f528c9289e28732846281727e627b2277b2740270226c0267b263325e9259e2552250624bb2472242b23e823aa2371233d230f22e722c522aa22942284227922732270227022722276227a227e228022812280227c2275226c225f2250223f222d2219220421f021dd21cc21bd21b221aa21a721a921b021bd21cf21e6220122222246226e229822c422f1231e234a2375239e23c423e7240624212439244c245c24692473247a248024842489248e2494249c24a624b324c424d824ef250b2529254c",384);
+    wt_hex_chunk("2571259825c125eb2615263f2668268e26b226d326f02708271c272c2736273c273e273b2735272c27212714270626f826eb26de26d426cb26c526c326c326c626cc26d526e026ed26fc270b271a27282735273f2747274c274d274a274327372726271226f926dd26bd269b26772652262c260725e225be259d257e256125482532251f250f250224f824ef24e724e124da24d324ca24c024b324a324902478245d243d241923f223c623972365233122fb22c3228b2253221c21e721b321812152212620fc20d520b1209020702051203420171ffa1fdb1fbb1f991f741f4c1f1f1eef1ebb1e821e451e031dbe1d751d291cdb1c8a1c391be61b941b431af2",512);
+    wt_hex_chunk("1aa31a571a0c19c51980193e18fe18c01885184b181217da17a11768172e16f116b31671162d15e5159a154b14f914a3144b13f11394133612d8127a121c11c01166110e10b91069101c0fd30f8e0f4e0f120eda0ea60e750e470e1b0df20dc90da10d7a0d520d2a0d010cd70cac0c800c530c260bf80bca0b9d0b710b470b1f0afb0ada0abe0aa70a950a890a830a840a8b0a980aac0ac60ae50b0a0b330b610b920bc60bfc0c350c6f0caa0ce60d220d5e0d9b0dd80e160e540e940ed50f180f5d0fa60ff21042109710f1115111b612211292130913851407148e151915a9163c16d2176a1803189d193719d11a6a1b021b981c2c1cbe1d4e1ddc1e681ef3",640);
+    wt_hex_chunk("1f7d2005208e2116219f222822b3234023cf246024f32588261f26b8275327ee288a292729c22a5d2af52b8b2c1e2cac2d362dbc2e3c2eb62f2a2f993002306430c2311a316d31bc3206324d329232d333133351338e33c93404343e347634ae34e53519354c357d35aa35d435f9361b3636364d365d3667366a3667365c364b3633361535f135c835993566352f34f534b9347a343a33f933b73375333432f332b23271323131f131b0316f312d30ea30a4305c30122fc42f732f1f2ec62e6a2e0a2da62d3f2cd52c682bf92b882b172aa52a3329c3295428e7287d281527b2275226f6269d264925f825aa2560251824d32490244d240c23cb238a23492307",768);
+    wt_hex_chunk("22c42280223b21f521af2167212020d92092204d20091fc81f891f4e1f171ee31eb41e891e631e421e261e0e1dfa1de91ddc1dd21dca1dc41dbf1dba1db51daf1da81d9f1d951d891d7a1d691d561d421d2b1d131cf91ce01cc51cac1c921c7a1c631c4e1c3b1c291c1a1c0d1c011bf71bef1be71bdf1bd71bcf1bc41bb81ba91b971b811b671b481b241afb1acd1a9a1a621a2519e4199e1955190818b81866181317be1768171116ba1663160d15b6155f150714b0145713fe13a2134512e41281121a11af114010cc10520fd40f500ec70e3a0da70d100c750bd70b350a9209ec0946089f07f8075106ac0607056504c50426038a02ef025701bf01290094",896);
+    wt_hex_chunk("0000ff6cfed7fe41fda9fd11fc76fbdafb3bfa9bf9f9f954f8aff808f761f6baf614f56ef4cbf429f38bf2f0f259f1c6f139f0b0f02cefaeef34eec0ee51ede6ed7fed1cecbbec5eec02eba9eb50eaf9eaa1ea4ae9f3e99de946e8efe898e842e7ede79ae748e6f8e6abe662e61ce5dbe59ee566e533e505e4dce4b8e499e47fe469e457e448e43ce431e429e421e419e411e409e3ffe3f3e3e6e3d7e3c5e3b2e39de386e36ee354e33be320e307e2ede2d5e2bee2aae297e286e277e26be261e258e251e24be246e241e23ce236e22ee224e217e206e1f2e1dae1bee19de177e14ce11de0e9e0b2e077e038dff7dfb3df6edf27dee0de99de51de0bddc5dd80",1024);
+    wt_hex_chunk("dd3cdcf9dcb7dc76dc35dbf4dbb3db70db2ddae8daa0da56da08d9b7d963d90ad8aed84ed7ebd783d719d6acd63dd5cdd55bd4e9d478d407d398d32bd2c1d25ad1f6d196d13ad0e1d08dd03ccfeecfa4cf5ccf16ced3ce91ce50ce0fcdcfcd8fcd4ecd0dcccccc8bcc49cc07cbc6cb86cb47cb0bcad1ca9aca67ca38ca0fc9ebc9cdc9b5c9a4c999c996c999c9a3c9b3c9cac9e5ca07ca2cca56ca83cab4cae7cb1bcb52cb8acbc2cbfccc37cc72ccafccedcd2dcd6ecdb3cdface44ce93cee6cf3ecf9ccffed067d0d6d14ad1c4d244d2cad354d3e2d475d50bd5a3d63ed6d9d776d812d8add948d9e1da78db0ddba0dc31dcc0dd4dddd8de61deeadf72dffb",1152);
+    wt_hex_chunk("e083e10de198e224e2b2e342e3d4e468e4fee596e62fe6c9e763e7fde896e92ee9c4ea57eae7eb72ebf9ec7becf7ed6eeddfee4aeeafef0fef69efbef00ef05af0a3f0e8f12bf16cf1acf1eaf228f265f2a2f2def31af356f391f3cbf404f43af46ef49ff4cdf4f6f51bf53af554f568f575f57cf57df577f56bf559f542f526f505f4e1f4b9f48ff463f436f408f3daf3adf380f354f329f2fff2d6f2aef286f25ff237f20ef1e5f1b9f18bf15af126f0eef0b2f072f02defe4ef97ef47eef2ee9aee40ede4ed86ed28eccaec6cec0febb5eb5deb07eab5ea66ea1be9d3e98fe94de90fe8d2e898e85fe826e7eee7b5e77be740e702e6c2e680e63be5f4e5a9",1280);
+    wt_hex_chunk("e55de50ee4bde46ce41ae3c7e376e325e2d7e28be242e1fde1bbe17ee145e111e0e1e0b4e08ce067e045e025e006dfe9dfccdfafdf90df70df4fdf2bdf04dedadeaede7fde4dde19dde4ddaddd75dd3ddd05dccfdc9bdc69dc3adc0edbe7dbc3dba3db88db70db5ddb4ddb40db36db2ddb26db1fdb19db11db08dafedaf1dae1dacedab8da9fda82da63da42da1ed9f9d9d4d9aed989d965d943d923d907d8eed8dad8c9d8bdd8b6d8b3d8b4d8b9d8c1d8cbd8d8d8e6d8f5d904d913d920d92bd934d93ad93dd93dd93bd935d92cd922d915d908d8fad8ecd8dfd8d4d8cbd8c5d8c2d8c4d8cad8d4d8e4d8f8d910d92dd94ed972d998d9c1d9ebda15da3fda68",1408);
+    wt_hex_chunk("da8fdab4dad7daf5db11db28db3cdb4ddb5adb64db6cdb72db77db7cdb80db86db8ddb97dba4dbb4dbc7dbdfdbfadc19dc3cdc62dc8bdcb6dce2dd0fdd3cdd68dd92ddbadddeddffde1ade31de43de50de57de59de56de4ede43de34de23de10ddfcdde7ddd3ddc1ddb0dda1dd94dd8bdd84dd80dd7fdd80dd82dd86dd8add8edd90dd90dd8ddd87dd7cdd6cdd56dd3bdd19dcf1dcc3dc8fdc56dc18dbd5db8edb45dafadaaeda62da17d9cdd985d940d8fed8c0d885d84ed81ad7e9d7bad78dd762d737d70bd6ded6afd67dd648d60ed5cfd58cd543d4f5d4a2d44ad3eed38ed32bd2c6d261d1fbd195d132d0d1d074d01bcfc7cf78cf2fceecceaece75ce42",1536);
+    wt_hex_chunk("ce12cde7cdbecd98cd72cd4dcd27cd00ccd6cca9cc78cc44cc0bcbcecb8ecb49cb01cab7ca6bca1ec9d1c985c93bc8f4c8b0c872c839c806c7d9c7b3c793c77ac767c759c750c74bc749c749c74ac74bc74ac748c742c738c72ac716c6fec6dfc6bcc694c667c637c603c5cec597c561c52bc4f7c4c6c499c471c44dc42fc416c403c3f5c3ecc3e6c3e5c3e5c3e7c3e9c3eac3e9c3e5c3dcc3cdc3b8c39dc37ac34fc31cc2e2c2a1c25ac20cc1bac164c10cc0b2c057bffebfa7bf52bf02beb6be6fbe2cbdefbdb7bd83bd53bd25bcfabccfbca4bc77bc47bc13bbd9bb99bb53bb04baadba4fb9e7b978b902b885b803b77cb6f2b666b5dab54eb4c6b441b3c0",1664);
+    wt_hex_chunk("b346b2d2b265b1ffb1a1b14ab0fab0afb06ab028afeaafacaf6faf30aeeeaea9ae5eae0eadb7ad5aacf5ac89ac17ab9fab22aaa1aa1da999a915a893a815a79ca72aa6c0a65ea606a5b9a576a53da50fa4e9a4cda4b8a4a8a49ea496a48fa488a47fa472a461a44aa42ca407a3daa3a6a36ca32ba2e4a29aa24da1ffa1b2a168a122a0e2a0a9a079a053a038a028a023a02aa03ba056a07aa0a4a0d4a107a13ca170a1a2a1cea1f5a214a229a234a234a229a212a1f1a1c6a193a158a118a0d4a08ea04aa0089fca9f949f659f409f259f159f119f179f279f409f629f889fb39fdfa00ba033a055a06fa07fa082a078a05fa0379fff9fb79f619efd9e8d9e13",1792);
+    wt_hex_chunk("9d919d0a9c819bf89b729af29a7a9a0c99ab9957991198da98b29897988898849889989398a098ad98b798bb98b698a698879858981897c6976296eb966495ce952b947e93ca9313925d91ab910190638fd48f588ef18ea18e698e4a8e438e548e7a8eb48efe8f548fb39016907990d7912c917491ab91cf91dc91d391b2917a912d90cc905b8fdd8f598ed38e508dd88d6f8d1d8ce58cce8cdc8d118d708dfb8eb08f8f909591bd9303946195ce974498ba9a279b839cc69de99ee49fb2a04fa0b9a0eea0f1a0c4a06d9ff39f5e9ebb9e159d7a9cfa9ca49c899cb79d409e329f9ca188a402a713aabfaf0bb3f5b97dbf9dc64ccd7fd529dd39e59eee45f718",1920);
+    wt_build(7);
+    // Oboe
+    wt_hex_chunk("00000bfa17d0235b2e79390942ec4c0a544b5b9f61f8674e6ba06ef0714572ab733272ee71f670636e516bdd6922663e634d60695da95b2258e857095591548653ed53c5540d54bc55ca572b58d15aad5cae5ec560df62ee64e266ae684669a16ab66b826c026c366c206bc56b2b6a5b695f6840670b65ca648963526230612b604b5f955f0d5eb65e8f5e985ece5f2b5faa604360ef61a5625d630c63ac6435649e64e364ff64ee64ae644063a462dc61ed60da5fab5e655d105bb25a5358fb57af56765554544f536952a351ff517b511750cf509f508350765071506f506a505c504050104fca4f684eea4e4d4d924cb84bc24ab3498d4856471145c54476",0);
+    wt_hex_chunk("432941e540ad3f873e763d7d3c9f3bdd3b373aad3a3e39e839a7397839583941392f391e390a38ed38c4388c384237e5377336ec365035a234e23414333a325a317530922fb32edd2e142d5c2cb62c262bad2b4d2b052ad52abc2ab72ac62ae42b0e2b412b782bb12be72c162c3c2c562c622c5d2c482c222beb2ba42b4f2aee2a842a1429a0292d28bd285527f627a42762273027112705270c27252750278b27d42827288328e4294729a82a042a592aa32ae12b102b302b3f2b3d2b2a2b082ad82a9b2a542a0629b3295e290a28ba2870283027fa27d027b327a527a527b227cc27f0281e2853288c28c7290129372967298d29a829b529b429a32981294f",128);
+    wt_hex_chunk("290c28ba285a27ee277726f9267525ef256824e4246423eb237a231422b82267222221e821b8219121712156213f2128211020f320d120a52070202e1fdf1f821f161e9c1e141d7f1cde1c331b7f1ac61a09194a188c17d2171d166f15ca153014a0141b13a2133512d11277122411d811901149110310ba106d101a0fbf0f5b0eed0e740def0d600cc60c220b760ac20a0a094e089207d6071e066a05be051b048203f5037302fe0296023901e801a10163012c00fb00cd00a0007400450012ffdbff9cff55ff06feaefe4ffde7fd78fd03fc8afc0dfb8ffb13fa98fa23f9b3f94cf8eff89cf855f81af7ebf7c9f7b4f7a9f7a8f7b1f7c0f7d5f7eef808f823",256);
+    wt_hex_chunk("f83cf852f862f86df872f86ef864f852f839f819f7f4f7ccf7a1f775f74af721f6fdf6dff6c8f6baf6b6f6bcf6cdf6eaf712f744f780f7c4f810f862f8b8f911f96af9c3fa18fa6afab7fafcfb3bfb72fba1fbc8fbe8fc01fc14fc23fc2efc38fc42fc4dfc5cfc6ffc89fca9fcd2fd03fd3efd82fdcffe24fe82fee6ff50ffbd002d009e010f017e01e8024e02ad03050355039c03db041104400467048804a304bb04d104e504fb0512052d054d057305a005d406100654069f06f1074a07a9080b087008d7093e09a30a050a630abb0b0c0b560b970bd00c000c280c480c600c720c7f0c880c8f0c940c9a0ca20cad0cbd0cd10ced0d0e0d370d680d9f0ddc",384);
+    wt_hex_chunk("0e200e680eb30f010f510f9f0fec1036107b10bb10f41125114f1171118a119b11a511a811a6119e119311871179116c1161115a1156115911611170118611a311c711f012201253128b12c412ff1339137113a613d7140314291447145e146e14751476147014631451143b1422140813ed13d313bc13a81399138f138b138d139713a713be13da13fc1423144c147814a514d114fb152315461564157d158e1599159c1598158d157c15651549152a150814e414c1149f147f1463144b1439142c14261427142e143b144e1466148214a114c214e31504152315401557156a1577157e157e1576156815531538151814f314cb14a014741449141f13f713d3",512);
+    wt_hex_chunk("13b3139813831375136d136a136e13781385139713ab13c113d813ee14011412141e1426142814231418140613ed13ce13a9137f1351132012ec12b812841252122211f511ce11ab118e11771166115c11571157115b1163116e117a11871193119c11a311a511a3119b118d1178115d113c111410e810b610811049100f0fd40f9a0f620f2c0efa0ecd0ea50e830e670e510e400e360e300e2f0e310e360e3c0e420e480e4b0e4c0e480e400e330e1f0e060de60dc00d950d650d300cf80cbd0c810c450c090bd00b990b670b390b100aed0ad00aba0aa90a9e0a970a950a960a9a0a9f0aa50aa90aac0aab0aa70a9e0a900a7c0a630a430a1e09f309c40991",640);
+    wt_hex_chunk("095b092208e908af08770841080d07de07b4078f07700757074407370730072d072e0733073a0742074a07510757075907580752074707370721070506e406be069306640633060005cc059805650535050804df04bb049d048404710465045d045c045f04650470047c0489049604a304ad04b404b704b604b004a50494047d04610440041b03f203c7039a036c033f031302e902c302a10284026c025a024e02480247024c0254026102710283029502a802b902c802d402dc02e002de02d702cb02b902a2028602660242021c01f501cd01a5017f015c013c0120010900f700eb00e500e400e900f3010101130127013d0154016b0180019301a301af01b6",768);
+    wt_hex_chunk("01b801b401ac019d018a017201560136011500f100ce00ab0089006a004f0038002600190011000f0013001c002a003c0052006a0083009d00b700cf00e500f70105010f01130112010b00ff00ee00d900bf00a300840063004300230004ffeaffd2ffbeffafffa6ffa2ffa3ffaaffb6ffc7ffdcfff4000d002900450060007a009100a500b400bf00c400c400bf00b400a400900078005c003f00200002ffe5ffc8ffafff99ff88ff7bff74ff72ff76ff7fff8dff9fffb6ffcfffeb000700240040005b00720086009600a100a700a700a1009700870073005c004100240006ffe9ffccffb1ff99ff85ff75ff69ff63ff63ff68ff72ff82ff95ffadffc7ffe3",896);
+    wt_hex_chunk("0000001d00390053006b007e008e0098009d009d0097008b007b0067004f00340017fffaffdcffbfffa4ff8dff79ff69ff5fff59ff59ff5fff6aff7aff8effa5ffc0ffdcfff900150031004a006100730081008a008e008c00850078006700510038001bfffeffe0ffc1ffa4ff88ff70ff5cff4cff41ff3cff3cff41ff4cff5bff6fff86ffa0ffbbffd7fff3000c00240039004a0056005d005e005a00510042002e0016fffcffddffbdff9dff7cff5dff41ff27ff12ff01fef5feeefeedfef1fefbff09ff1bff31ff49ff63ff7dff96ffaeffc4ffd6ffe4ffedfff1ffefffe7ffdaffc8ffb1ff96ff77ff55ff32ff0ffeebfecafeaafe8efe76fe63fe54fe4c",1024);
+    wt_hex_chunk("fe48fe4afe51fe5dfe6dfe80fe95feacfec3fed9feedfeffff0dff17ff1cff1bff15ff09fef7fee0fec4fea4fe81fe5bfe33fe0bfde4fdbefd9afd7afd5efd47fd35fd29fd22fd20fd24fd2cfd38fd47fd58fd6bfd7dfd8ffd9ffdacfdb4fdb9fdb8fdb2fda6fd94fd7cfd5ffd3dfd17fcedfcc1fc94fc66fc39fc0efbe5fbc0fb9ffb83fb6cfb5bfb50fb4afb49fb4cfb53fb5dfb6afb77fb84fb90fb9bfba1fba4fba3fb9bfb8ffb7cfb63fb45fb21faf8facbfa9bfa68fa34fa00f9cdf99cf96df942f91cf8fbf8dff8c9f8b9f8aef8a8f8a7f8a9f8aff8b6f8bef8c6f8cdf8d2f8d3f8d0f8c9f8bcf8a9f890f871f84cf822f7f3f7bff789f751f717f6de",1152);
+    wt_hex_chunk("f6a5f66ff63cf60df5e2f5bdf59df584f570f562f559f555f554f557f55bf561f566f56af56bf569f562f557f546f530f513f4f0f4c7f499f467f430f3f7f3bbf37ff343f308f2d0f29bf26bf240f21af1faf1e1f1cdf1c0f1b8f1b4f1b5f1b8f1bef1c4f1caf1cff1d1f1d0f1caf1c0f1aff199f17df15bf133f106f0d4f09ef066f02ceff1efb7ef7fef4aef18eeeceec4eea3ee88ee73ee65ee5dee5bee5dee64ee6dee79ee86ee92ee9deea5eea9eea9eea4ee9aee89ee72ee55ee32ee0beddeedaeed7ced48ed14ece0ecafec81ec57ec32ec13ebfaebe8ebddebd8ebdaebe2ebeeebffec12ec28ec3fec55ec69ec7bec88ec92ec96ec93ec8bec7dec68",1280);
+    wt_hex_chunk("ec4dec2dec09ebe1ebb7eb8ceb60eb35eb0deae8eac8eaadea98ea8aea82ea82ea89ea96eaa9eac0eaddeafceb1deb3eeb5feb7eeb9aebb2ebc5ebd2ebd9ebdaebd4ebc7ebb5eb9deb81eb61eb3feb1ceaf8ead6eab7ea9bea84ea73ea68ea64ea67ea72ea83ea9ceabaeaddeb05eb2feb5beb88ebb4ebddec04ec26ec42ec59ec69ec73ec75ec71ec67ec58ec44ec2dec13ebf8ebdeebc5ebafeb9deb90eb8aeb8beb92eba2ebb9ebd7ebfdec29ec5aec8fecc7ed01ed3ced75edadede0ee10ee39ee5dee7aee90ee9feea7eeaaeea6ee9fee94ee87ee79ee6dee62ee5aee58ee5bee65ee76ee8feeb1eedbef0cef45ef85efcaf014f061f0aff0fff14df198",1408);
+    wt_hex_chunk("f1e0f224f261f298f2c9f2f2f313f32ff343f353f35ef366f36cf371f378f381f38ef3a0f3b8f3d8f400f430f469f4aaf4f4f545f59df5fbf65df6c2f729f790f7f5f857f8b6f90ff961f9acf9f0fa2cfa60fa8dfab3fad3faeefb05fb1bfb2ffb45fb5dfb78fb99fbc0fbeffc25fc64fcabfcfbfd53fdb2fe18fe82fef1ff62ffd3004300b0011a017e01dc0231027e02c202fd032e03570377039103a403b303be03c803d203dd03ec03ff04180438045f048e04c505040549059605e8063d069606ef0748079e07f0083c088008bc08ee091609330944094a094609380921090308df08b6088b085f0834080c07e707c707ae079c0792078e0793079e07ae",1536);
+    wt_hex_chunk("07c407dd07f80812082b0840084f08580857084c0837081507e607ab0764071106b4064d05dd056804ed047103f3037602fd0288021901b1015200fa00ab00640025ffeeffbbff8cff60ff33ff05fed4fe9dfe5ffe18fdc7fd6afd02fc8dfc0bfb7efae5fa42f996f8e2f82af76ef6b2f5f6f53ef48af3def33af2a0f211f18cf113f0a5f041efe6ef93ef46eefdeeb7ee70ee28eddced89ed2feccbec5eebe5eb60ead0ea36e991e8e3e82ee774e6b6e5f7e53ae481e3cde322e281e1ece164e0eae07ee021dfd2df90df5bdf2fdf0ddef0ded8dec1deaade8fde6fde48de18dddedd99dd48dcecdc86dc15db9cdb1cda98da11d98bd907d889d812d7a6d746",1664);
+    wt_hex_chunk("d6f4d6b1d67fd65dd64cd64bd658d673d699d6c9d6ffd739d774d7add7e2d810d834d84ed85bd85bd84dd830d806d7d0d790d746d6f6d6a2d64dd5fad5acd565d528d4f8d4d6d4c3d4c1d4d0d4f0d51fd55dd5a7d5fcd658d6b9d71cd77dd7d9d82cd875d8b0d8dbd8f4d8fbd8efd8d0d89ed85cd80ad7abd743d6d3d660d5ecd57cd512d4b1d45cd415d3ded3b8d3a3d39ed3aad3c4d3ead419d44fd488d4bfd4f2d51cd53ad549d544d52bd4fbd4b3d453d3dad34ad2a4d1ecd123d04dcf6ece8bcda6ccc6cbeccb1eca5ec9b0c914c88dc81bc7bec774c73cc713c6f6c6e2c6d1c6bfc6a8c688c659c618c5c2c553c4c9c423c361c283c18ac079bf53be1b",1792);
+    wt_hex_chunk("bcd7bb8aba3bb8efb7aab673b54db43eb348b26eb1b3b116b098b036aff0afc0afa4af96af91af8faf8aaf7daf61af31aee9ae85ae01ad5dac97abb1aaaca98aa851a705a5ada44ea2f0a19ba0559f269e139d249c5c9bc09b529b129b019b1d9b629bcb9c549cf49da39e5b9f119fbda056a0d5a132a168a171a14aa0f3a06b9fb59ed59dd09cae9b779a3698f597c096a195a594d5943b93e093ca93fe947e954a965f97ba99529b1e9d129f21a13ba352a553a72fa8d5aa36ab44abf3ac3bac13ab7aaa6fa8f7a718a4dea2579f979cb399c296de942391af8f9d8e0a8d128cce8d558ebb9110946098b29e08a461abb5b3f6bd14c6f7d187dca5e830f406",1920);
+    wt_build(8);
+    // Reed
+    wt_hex_chunk("000007bd0f7117101e9225eb2d1334013aad410f47204cd9523657315bc75ff463b7670e69f96c786e8e703c7186726f72fc7332731772b17206711f70026eb66d446bb26a096850668e64ca630a61555fb15e225cae5b575a235914582b576b56d4566656225607561256435696570957995843590259d35ab15b9a5c885d775e655f4c602960fa61bb62686301638363ec643c6470648a6489646e643963ec6387630e628261e5613960835fc35efe5e355d6d5ca75be65b2d5a7d59db594658c2584e57ee57a057675741572f57315746576d57a457eb584058a0590b597d59f55a715aee5b6a5be45c585cc55d2a5d845dd35e145e475e6b5e7f5e835e78",0);
+    wt_hex_chunk("5e5d5e325df85db05d5c5cfb5c905c1d5ba25b215a9d5a175990590b588a580d5797572956c45669561a55d755a15578555c554e554d5558556f559255bf55f65634567a56c45713576457b55807585558a158e759275960599059b759d459e659ed59e859d859bd59965965592a58e65899584457e95789572556bf565755ef5588552454c45469541453c6537f5342530d52e252c252ab529e529b52a252b152ca52ea5311533e537053a653df541a5455548f54c854fd552f555c558255a355bb55cc55d455d455ca55b8559c5578554c551854dc549a5452540653b55361530c52b5525f520951b65167511b50d45094505950264ffa4fd64fb94fa54f9a",128);
+    wt_hex_chunk("4f964f994fa54fb74fcf4fec500f5036505f508b50b850e55112513d5165518a51aa51c651dc51ec51f551f751f251e651d251b75194516b513b510550ca508a504750004fb64f6b4f204ed54e8b4e434dfe4dbc4d7f4d474d144ce74cc14ca14c884c764c6b4c664c684c704c7e4c914ca84cc44ce34d044d274d4b4d6f4d924db44dd34def4e084e1c4e2b4e354e3a4e384e2f4e214e0c4df14dcf4da84d7b4d4a4d134cd94c9b4c5b4c194bd64b924b4f4b0c4acc4a8e4a544a1d49eb49bd499549734956493f492e4923491e491f4924492f493e495249684981499d49ba49d749f44a114a2c4a454a5b4a6e4a7d4a884a8e4a8e4a894a7f4a6f4a594a3e",256);
+    wt_hex_chunk("4a1e49f849cd499e496c493548fc48c148844846480847ca478e4753471a46e546b34685465b4636461745fc45e745d745cc45c645c645ca45d345df45ef46024617462e4647465f4678469046a646ba46cc46db46e646ed46f046ee46e746db46ca46b4469946794654462b45ff45ce459b4565452d44f444bb44814447440f43d843a343724343431842f142cf42b1429842844274426a426442634266426c42774284429442a742bb42cf42e442f9430e432043314340434b4354435843584355434c433f432e431742fc42dd42b9429242674238420741d4419f4169413240fb40c54090405c402a3ffb3fcf3fa73f823f613f453f2d3f193f0a3f003efa",384);
+    wt_hex_chunk("3ef83ef93eff3f083f133f213f313f433f553f673f7a3f8b3f9b3faa3fb63fbf3fc53fc83fc73fc13fb83faa3f983f823f673f483f253eff3ed53ea83e793e483e153de13dac3d783d443d113cdf3cb03c833c583c323c0e3bef3bd33bbc3ba93b9a3b8f3b893b863b873b8c3b933b9d3baa3bb83bc73bd83be83bf93c083c163c233c2d3c353c3a3c3b3c393c333c293c1b3c093bf23bd83bb93b973b723b493b1d3aef3abf3a8e3a5c3a2939f639c3399239623934390838df38b938973878385d38463833382438193812380f380f3813381a3823382e383b384938583867387638843891389d38a638ad38b138b238af38a9389e3890387e3868384e3830",512);
+    wt_hex_chunk("380e37ea37c23797376a373b370b36da36a836763644361435e535b7358c3564353e351c34fd34e234cb34b834a9349e3496349334923495349b34a334ad34b934c734d534e434f23500350c351735203527352a352b352935223518350b34f934e334ca34ac348b34673440341633ea33bc338c335b332a32f832c732973267323a320f31e631c1319e317f3163314c31383128311c31143110310f31113116311e312831333140314e315d316b317931863191319b31a231a631a831a631a13198318b317a3165314c3130311030ec30c6309c3070304230122fe12fb02f7e2f4c2f1b2eeb2ebd2e912e672e402e1c2dfc2ddf2dc62db12da02d932d8a2d84",640);
+    wt_hex_chunk("2d822d842d892d902d9a2da62db42dc22dd22de12df02dfe2e0b2e162e1f2e252e292e292e252e1e2e132e042df02dd92dbe2d9f2d7c2d552d2c2d002cd22ca12c6f2c3c2c092bd52ba22b702b3f2b112ae42abb2a942a712a522a362a1f2a0c29fd29f229ec29e929ea29ef29f62a012a0e2a1d2a2d2a3f2a512a622a742a842a922a9f2aa92ab02ab42ab42ab02aa82a9c2a8b2a762a5d2a3f2a1d29f729ce29a12971293e290a28d4289d2866282e27f827c2278e275d272e270226da26b62696267a266326512643263b26362637263c26442650266026722687269d26b426cc26e426fb271127252736274527502757275a275927522747273627202704",768);
+    wt_hex_chunk("26e426be26942665263225fb25c125842546250624c524852444240623c9238e2357232422f622cc22a72288226f225b224f22482247224d22582268227e229822b622d722fb23212348236f239623bc23e02400241d243624492457245e245f2458244a2434241723f123c4238f2353231022c82279222621cf2175211920bb205e20011fa71f501efd1eb01e691e2a1df31dc51da11d871d791d751d7d1d911db01dda1e0f1e4e1e971ee91f411fa12005206d20d6214021a9220e226e22c72317235b239323bb23d323d823c823a22365231022a02215216f20ac1fcd1ed01db71c811b2e19c11838169614dc130b11250f2c0d220b0908e306b3047c023f",896);
+    wt_hex_chunk("0000fdc1fb84f94df71df4f7f2def0d4eedbecf5eb24e96ae7c8e63fe4d2e37fe249e130e033df54de91ddebdd60dcf0dc9bdc5edc38dc28dc2ddc45dc6ddca5dce9dd39dd92ddf2de57dec0df2adf93dffbe05fe0bfe117e169e1b2e1f1e226e250e26fe283e28be287e279e25fe23be20de1d6e197e150e103e0b0e059dfffdfa2df45dee7de8bde31dddadd87dd38dcf0dcaddc71dc3cdc0fdbe9dbccdbb6dba8dba1dba2dba9dbb7dbcadbe3dc00dc20dc44dc6adc91dcb8dcdfdd05dd29dd4add68dd82dd98dda8ddb3ddb9ddb8ddb1dda5dd91dd78dd59dd34dd0adcdcdca9dc72dc37dbfadbbcdb7bdb3bdafadabada7cda3fda05d9ced99bd96cd942",1024);
+    wt_hex_chunk("d91cd8fcd8e0d8cad8b9d8aed8a7d8a6d8a9d8b0d8bbd8cad8dbd8efd905d91cd934d94cd963d979d98ed9a0d9b0d9bcd9c4d9c9d9cad9c5d9bdd9afd99dd986d96ad94ad926d8fed8d2d8a3d872d83ed808d7d2d79ad763d72cd6f6d6c2d68fd65fd632d609d5e3d5c1d5a3d58ad575d564d558d550d54cd54cd550d557d561d56ed57cd58cd59ed5afd5c1d5d3d5e3d5f2d5ffd60ad611d616d617d614d60ed603d5f4d5e1d5cad5aed58fd56cd545d51cd4efd4c1d490d45ed42bd3f7d3c4d391d35fd32ed300d2d4d2abd284d261d242d227d210d1fcd1edd1e2d1dbd1d7d1d7d1dbd1e1d1ead1f5d202d210d21fd22ed23ed24cd25ad266d270d277d27c",1152);
+    wt_hex_chunk("d27ed27cd276d26dd260d24fd23ad221d204d1e4d1c0d199d16fd143d115d0e5d0b4d082d050d01fcfeecfbecf90cf64cf3acf14cef0ced0ceb4ce9bce86ce75ce68ce5fce5ace58ce5ace5ece65ce6fce7ace87ce95cea3ceb2cec0cecdced8cee2ceeaceefcef1cef0ceeccee4ced8cec8ceb4ce9dce81ce62ce3fce1acdf1cdc6cd99cd69cd39cd08ccd6cca5cc74cc44cc16cbeacbc0cb99cb75cb54cb36cb1dcb07caf5cae8cadecad7cad5cad6cad9cae0cae9caf4cb00cb0ecb1ccb2bcb39cb47cb53cb5dcb65cb6bcb6ecb6dcb6acb62cb57cb48cb35cb1ecb03cae4cac2ca9cca74ca49ca1bc9ecc9bcc98ac958c926c8f5c8c5c896c869c83ec816",1280);
+    wt_hex_chunk("c7f2c7d0c7b2c798c782c770c762c757c751c74ec74fc753c75ac763c76fc77cc78ac799c7a8c7b7c7c5c7d2c7ddc7e6c7edc7f1c7f1c7eec7e7c7dcc7cdc7bac7a3c788c769c747c721c6f8c6ccc69ec66ec63dc60ac5d7c5a4c572c541c511c4e3c4b7c48ec469c447c428c40ec3f7c3e5c3d7c3cdc3c7c3c5c3c6c3cbc3d3c3ddc3eac3f8c407c418c428c439c448c456c463c46dc474c479c47ac477c471c466c457c444c42dc411c3f2c3cec3a8c37dc350c321c2efc2bcc288c254c21fc1ebc1b8c187c158c12bc101c0dbc0b8c099c07ec068c056c048c03fc039c038c03bc041c04ac056c065c075c086c099c0abc0bdc0cfc0dfc0edc0f8c101c107",1408);
+    wt_hex_chunk("c108c106c100c0f6c0e7c0d3c0bbc09fc07ec059c031c005bfd6bfa4bf70bf3bbf05becebe97be61be2cbdf9bdc8bd99bd6ebd47bd23bd04bce9bcd2bcc1bcb4bcabbca8bca8bcacbcb5bcc0bccfbce0bcf2bd07bd1cbd31bd45bd59bd6cbd7cbd89bd94bd9abd9dbd9cbd96bd8cbd7cbd68bd4fbd31bd0fbce8bcbdbc8ebc5dbc28bbf1bbb9bb7fbb45bb0cbad3ba9bba65ba32ba01b9d5b9acb987b967b94cb936b925b919b912b910b913b91ab925b934b946b95ab970b988b9a1b9b9b9d2b9e9b9feba11ba21ba2dba36ba3aba3aba34ba29ba19ba04b9e9b9cab9a5b97bb94db91bb8e6b8adb872b836b7f8b7bab77cb73fb704b6cbb694b662b633b608",1536);
+    wt_hex_chunk("b5e2b5c2b5a7b591b581b577b572b572b578b583b592b5a5b5bbb5d4b5efb60cb629b646b663b67fb698b6aeb6c2b6d1b6dcb6e1b6e2b6ddb6d2b6c1b6aab68db66bb643b615b5e3b5acb572b534b4f4b4b1b46eb42ab3e7b3a5b365b327b2edb2b6b285b258b231b20fb1f4b1dfb1d1b1c8b1c6b1cbb1d5b1e4b1f8b211b22db24cb26eb291b2b5b2d9b2fcb31db33cb358b36fb382b390b398b39ab395b38ab378b35fb33fb319b2ecb2b9b281b244b202b1bdb175b12bb0e0b095b04ab000afb9af76af36aefbaec5ae95ae6cae49ae2eae1aae0eae09ae0bae14ae24ae3aae56ae76ae9baec3aeeeaf1baf48af75afa1afcaaff1b014b031b049b05bb067",1664);
+    wt_hex_chunk("b06ab066b05bb047b02ab006afdaafa7af6caf2caee5ae99ae4aadf7ada1ad4bacf4ac9fac4babfaabaeab66ab24aae8aab4aa88aa64aa48aa36aa2caa2caa34aa45aa5daa7eaaa4aad1ab03ab38ab71abababe6ac21ac5aac90acc2acefad16ad36ad4fad5ead65ad62ad55ad3ead1eacf3acbeac81ac3aabecab97ab3caadcaa78aa11a9a9a941a8dba877a817a7bca767a71aa6d6a69ba66aa643a628a618a613a61aa62ca649a670a6a0a6d9a719a75fa7aba7f9a84ba89ca8eda93ca986a9ccaa0aaa41aa6eaa91aaa8aab3aab2aaa4aa88aa5faa29a9e6a997a93ca8d7a869a7f3a776a6f5a670a5e9a563a4dfa45ea3e3a370a305a2a4a250a208a1ce",1792);
+    wt_hex_chunk("a1a3a188a17da181a195a1b9a1eca22da27ca2d6a33ba3a8a41ca496a512a58fa60ba683a6f5a760a7c0a815a85ca893a8baa8cfa8d1a8bfa899a860a812a7b2a73ea6baa625a583a4d3a41aa359a293a1cba102a03d9f7d9ec79e1b9d7e9cf29c799c149bc79b929b779b769b909bc49c149c7d9cff9d989e459f069fd7a0b4a19ba289a378a466a54fa62da6fea7bda867a8f7a96aa9bda9eea9f9a9dea99aa92ca895a7d5a6eca5dda4a9a352a1dea04f9eab9cf69b36997297b095f7944e92bc914a8ffe8ee18dfa8d4f8ce98cce8d048d918e7a8fc491729388960798f29c49a00ca439a8cfadcab327b8e0bef1c553cbffd2edda15e16ee8f0f08ff843",1920);
+    wt_build(9);
+    // Sax
+    wt_hex_chunk("00000a3c145a1e3d27c830e1396f415f489d4f1c54d059b55dc6610563786529662266746631656c643b62b560f05f025d035b075921576355db5496539d52f852a952b2531253c254be55fc577159145ad75cad5e8b6063622a63d6655d66b767e068d2698c6a0d6a586a6e6a566a1569b2693668a96814677f66f36678661465cd65a765a765ce661c6691672967e368b969a66aa46bac6cb76dc06ebe6fac7085714471e4726372c072f97310730572dc7297723c71cf715570d470516fd26f5c6ef36e9b6e586e2c6e186e1d6e3b6e706ebb6f176f836ff9707670f5717071e4724d72a572eb731a73327330731572e07293722f71b8712f70996ff96f54",0);
+    wt_hex_chunk("6ead6e096d6a6cd66c4e6bd66b6e6b196ad76aa76a886a7a6a796a846a986ab06ac96ae16af26afb6af86ae76ac46a906a4869ec697d68fc686967c76719666065a164de641a6359629d61eb614360a7601b5f9d5f305ed15e825e415e0b5ddf5dba5d9a5d7c5d5d5d3a5d105cde5ca05c555bfc5b945b1d5a975a03596158b457fd573f567d55b854f45433537852c6521d518050f0506e4ffa4f944f3b4eee4ead4e744e424e154dea4dbf4d924d5f4d264ce44c984c414bdd4b6e4af24a6c49db4941489f47f9474f46a545fc455644b7441f4391430e4297422c41ce417c413740fd40cd40a540834066404b403140143ff43fce3fa13f6c3f2d3ee43e91",128);
+    wt_hex_chunk("3e343dcd3d5e3ce73c6b3beb3b683ae53a6339e5396d38fc3894383537e13799375b372a370236e536d136c336bc36b836b636b436b136aa369e368b3671364e362235ee35b03569351b34c7346d340f33af334f32f13295323f31ef31a63166312f310330e030c730b730b030b030b730c230d030df30ee30fb31043108310630fc30eb30d130ae3083304f30152fd42f8e2f442ef82eac2e612e182dd32d932d5b2d292d002cdf2cc72cb72cb02caf2cb52cbf2cce2cde2cf02d002d0e2d182d1d2d1c2d132d032ceb2cca2ca12c702c382bfa2bb82b712b282adf2a962a4f2a0c29cd299429622936291328f628e228d428cc28ca28cc28d228d828e028e5",256);
+    wt_hex_chunk("28e928e828e228d728c428aa2888285e282d27f427b52770272626d92689263925ea259c2551250b24ca2490245b242e240823e823cf23bc23ae23a3239c2395238f2388237e2371235e23472328230322d722a42269222821e12194214420f0209b20451ff01f9e1f4e1f021ebc1e7c1e421e0f1de21dbc1d9d1d831d6d1d5c1d4d1d401d331d251d151d021cea1cce1cac1c831c551c1f1be31ba21b5b1b101ac11a6f1a1d19ca1979192918de18961854181817e217b3178a1768174c173617241717170c170316fa16f116e616d816c716b116961676164f162315f115ba157e153e14fc14b71472142c13e913a7136a133012fd12cf12a71286126b1257",384);
+    wt_hex_chunk("12491241123d123d12401244124a124f125212531251124a123f122f121911fe11de11b9118f11621133110210d0109f106f104110180ff20fd20fb80fa30f950f8e0f8c0f910f9a0fa80fba0fcf0fe50ffc10131028103a104a1055105c105e105b105210451033101d10030fe70fc90fab0f8d0f700f560f3f0f2c0f1e0f160f130f160f200f2f0f430f5d0f7a0f9b0fbe0fe31008102d10501071108e10a710bc10cb10d610db10dc10d710cf10c310b510a41093108210721065105a105310511054105c1069107c109510b210d410fa1122114d117911a511d111fa122112441264127e129412a412af12b512b712b412ad12a41299128d12801275126c",512);
+    wt_hex_chunk("126512611262126812721282129612b012ce12f113171340136a139613c113ec1414143a145d147b149414a814b814c114c614c614c214ba14af14a2149514861479146d1464145e145c145e146514711482149814b214d014f11515153b1562158815ae15d215f316101629163e164e1658165e165e165a16511645163616251613160015ee15de15d015c615bf15bc15be15c515d115e215f71610162c164b166c168d16af16d016ef170c1725173a174b1757175e1760175d17551749173a1728171416ff16e916d416c116b016a3169916931693169716a016ad16bf16d616f0170c172b174a176a178917a717c217da17ef17ff180a18111812180f1807",640);
+    wt_hex_chunk("17fb17ec17da17c617b1179b1786177317621754174a174417431746174f175d176f178617a017bd17dc17fd181e183e185d187a189418aa18bc18ca18d318d618d518cf18c618b818a818951881186d1859184618361829181f181a1819181d182618341847185e1879189718b818da18fc191e193f195e197a199219a619b619c019c519c619c119b819ab199b19881974195f1949193519231913190718ff18fc18fd1903190f191f1934194c1968198719a719c819e91a091a271a411a591a6c1a7a1a831a861a841a7d1a701a5f1a4b1a331a1819fd19e019c519aa1992197d196c19601958195619581960196c197d199219a919c319de19f91a131a2b",768);
+    wt_hex_chunk("1a411a531a611a6a1a6d1a6a1a611a511a3d1a221a0319e019b919901966193b191118ea18c418a31886186e185c184f18481846184a1852185f186e1880189318a618b718c718d218da18dc18d818ce18bc18a31883185c182f17fc17c51789174b170b16cb168c164f161615e215b3158b156a1550153d1533152f15311539154615561568157a158c159b15a615ac15aa15a1158f1574154f151f14e614a41458140613ad134f12ef128e122d11d01179112810e110a410731050103b1034103c1052107510a510de1120116711b111fb1242128212b712df12f512f612e012b0126211f6116a10bc0fec0efb0dea0cb80b6909fe087b06e3053a038301c4",896);
+    wt_hex_chunk("0000fe3cfc7dfac6f91df785f602f497f348f216f105f014ef44ee96ee0aed9eed50ed20ed0aed0bed21ed49ed7eedbeee05ee4fee99eee0ef22ef5bef8befaeefc4efccefc5efb0ef8def5cef1feed8ee87ee30edd3ed72ed11ecb1ec53ebfaeba8eb5ceb1aeae1eab1ea8cea71ea5fea56ea54ea5aea65ea74ea86ea98eaaaeabaeac7eacfead1eacdeac3eab0ea96ea75ea4dea1ee9eae9b1e974e935e8f5e8b5e877e83be804e7d1e7a4e77de75de744e732e728e724e726e72ee739e749e75ae76de780e792e7a1e7aee7b6e7bae7b8e7b1e7a4e792e77ae75de73ce716e6efe6c5e69ae670e647e620e5fde5dee5c3e5afe59fe596e593e596e59fe5ad",1024);
+    wt_hex_chunk("e5bfe5d5e5ede607e622e63de657e66ee683e694e6a0e6a8e6aae6a8e6a0e694e683e66ee656e63be620e603e5e8e5cde5b5e5a1e590e583e57ce57ae57de586e594e5a7e5bfe5d9e5f7e617e638e659e679e698e6b4e6cce6e1e6f1e6fde703e704e701e6f9e6ede6dde6cbe6b7e6a1e68ce678e665e655e648e63fe63ae63be640e64ae65ae66ee686e6a2e6c1e6e2e704e726e748e769e787e7a2e7b9e7cce7dae7e3e7e7e7e6e7e1e7d7e7cae7bae7a7e793e77fe76be758e748e73ae731e72be72ae72de736e744e756e76ce786e7a3e7c2e7e2e803e824e843e860e87ae891e8a3e8b1e8bae8bde8bce8b6e8ace89ee88de87ae865e84fe83ae826e814",1152);
+    wt_hex_chunk("e805e7f9e7f1e7eee7efe7f6e801e811e826e83ee859e877e896e8b6e8d5e8f4e910e92ae941e953e960e969e96de96de967e95de950e93fe92ce917e901e8ece8d8e8c6e8b7e8abe8a3e8a0e8a2e8a9e8b5e8c6e8dbe8f4e911e930e951e973e994e9b5e9d4e9f0ea09ea1eea2fea3bea42ea44ea41ea3aea30ea22ea12ea00e9ede9dbe9cae9bbe9afe9a6e9a2e9a2e9a8e9b2e9c2e9d7e9f0ea0dea2eea52ea78ea9eeac5eaebeb0feb30eb4eeb68eb7eeb8feb9beba2eba4eba2eb9ceb93eb87eb7aeb6beb5eeb51eb46eb3eeb3aeb3aeb3feb48eb58eb6ceb85eba3ebc6ebecec14ec3fec6aec96ecc0ece9ed0fed32ed50ed6aed7eed8eed98ed9eed9f",1280);
+    wt_hex_chunk("ed9bed94ed8bed80ed73ed67ed5ced53ed4ced49ed4bed51ed5ced6ced82ed9cedbceddfee06ee2fee5bee87eeb3eedeef06ef2cef4eef6bef84ef97efa4efacefafefadefa6ef9bef8eef7eef6def5cef4bef3def31ef29ef24ef25ef2aef35ef44ef59ef72ef8fefb0efd3eff8f01df042f065f086f0a3f0bdf0d1f0e0f0eaf0edf0eaf0e2f0d4f0c1f0aaf090f073f055f037f019effdefe3efcdefbbefaeefa5efa2efa4efabefb6efc6efd8efedf004f01bf031f046f058f066f06ff074f072f06bf05df048f02ef00eefe8efbfef91ef61ef30eefeeecdee9eee71ee47ee22ee02ede7edd1edc1edb6edafedadedaeedb1edb6edbcedc0edc3edc3edbf",1408);
+    wt_hex_chunk("edb7eda9ed95ed7aed59ed31ed03ecd0ec96ec59ec17ebd4eb8eeb49eb04eac2ea82ea46ea0fe9dde9b1e98ae96ae94fe939e928e91ae90fe906e8fde8f4e8e9e8dce8cae8b4e898e876e84de81ee7e8e7ace76ae722e6d7e687e636e5e3e591e53fe4f0e4a5e45ee41de3e1e3abe37de354e332e316e2fee2ebe2dbe2cde2c0e2b3e2a4e293e27de263e244e21ee1f1e1bee184e144e0fee0b2e062e010dfbbdf65df10debcde6cde1fddd8dd97dd5cdd29dcfddcd8dcb9dca2dc8fdc82dc78dc71dc6bdc64dc5ddc52dc44dc31dc18dbf8dbd2dba5db70db36daf5daafda64da16d9c7d977d927d8dad890d84bd80cd7d3d7a2d778d756d73cd729d71ed718",1536);
+    wt_hex_chunk("d717d71bd720d728d72ed734d736d734d72cd71ed70ad6edd6cad69ed66cd633d5f4d5b1d56ad521d4d8d48fd448d406d3c8d390d35fd336d315d2fdd2edd2e4d2e3d2e8d2f2d300d310d322d332d341d34bd351d350d349d339d321d300d2d7d2a5d26dd22dd1e8d19fd154d108d0bcd072d02ccfebcfb1cf7dcf52cf2fcf15cf04cefacef8cefccf05cf12cf21cf30cf3ecf49cf50cf50cf49cf39cf20cefdced1ce9ace5ace11cdc1cd6bcd0fccb1cc51cbf1cb93cb39cae5ca97ca50ca12c9dec9b2c98fc975c962c956c94fc94cc94ac948c944c93dc92fc91bc8fec8d6c8a5c867c81fc7cbc76cc704c693c61bc59dc51bc498c415c395c319c2a2c233",1664);
+    wt_hex_chunk("c1ccc16fc11cc0d3c094c05fc032c00cbfecbfcfbfb5bf9abf7dbf5bbf33bf03bec9be84be32bdd4bd69bcf2bc6fbbe1bb49baaaba04b95bb8b1b807b761b6bfb625b594b50eb492b423b3bfb368b31cb2dab2a1b26eb241b216b1ebb1beb18cb153b112b0c5b06cb006af92af10ae80ade3ad3aac88abcdab0caa48a983a8c1a803a74ca69fa5fda569a4e3a46ca404a3aba360a322a2f0a2c6a2a3a284a266a246a221a1f5a1bfa17ea12fa0d0a0639fe59f599ebd9e159d639ca79be69b229a5f99a098e79839979797049683961495b89570953c951995089505950e951f953795509568957c9587958695789559952994e79492942a93b2932a929691f7",1792);
+    wt_hex_chunk("915390ac90078f678ed18e488dd18d6d8d208ceb8cd08cce8ce68d158d5b8db38e1c8e908f0b8f8a9007907d90e99145919091c591e391e891d491a89165910d90a4902e8faf8f2c8eab8e318dc48d698d248cfb8cf08d078d408d9d8e1c8ebc8f7b90549142924093499454955c965a9747981d98d7996f99e49a329a599a599a3399ec9988990d988197ec975796ca964e95eb95aa959295a895f39674972e982099499aa39c2a9dd69f9da175a353a529a6eca88faa04ab42ac3eaceead4ead57ad08ac63ab6aaa25a89da6dfa4f9a2fda0fe9f109d4b9bc59a9499cf998c99de9ad79c889efba23aa64bab30b0e4b763bea1c691cf1fd838e1c3eba6f5c4",1920);
+    wt_build(10);
+    // SoftSquare
+    wt_hex_chunk("000005340a5e0f6f145e19201dac21f825fd29b62d1e303132ee3554376639253a963bbd3ca13d493dbd3e043e273e2e3e223e0a3dee3dd53dc53dc33dd43dfa3e393e903f013f8b402d40e341ac42834365444e453a4624470947e548b549754a244abf4b474bba4c194c644c9e4cc74ce24cf24cfa4cfc4cfc4cfc4d004d094d1b4d374d5e4d924dd24e204e7b4ee14f514fcb504c50d1515a51e2526952ec536953de544a54ab5500554a558855ba55e255ff561456215629562d562f56315636563d564b565e5679569d56c956fe573c578257cf5824587d58da593a599a59fa5a575ab15b055b535b995bd85c0f5c3d5c625c805c965ca65cb05cb65cb9",0);
+    wt_hex_chunk("5cbb5cbc5cbf5cc45cce5cdb5cef5d085d295d505d7e5db25ded5e2c5e705eb75f005f4a5f945fdc6021606360a060d76108613361576175618c619d61aa61b161b561b761b861b861b961bc61c161cb61d961ec620462226246626f629d62cf6305633e637963b463f0642a6463649864ca64f7651f6542655f6577658a659865a165a665a965a965a865a765a665a765aa65b065ba65c865db65f2660e662f6654667d66a966d86709673a676c679d67cc67f968226848686a6887689f68b368c268cd68d468d768d868d768d468d168cf68ce68ce68d268d868e268f16903691a693469536975699a69c169ea6a146a3e6a686a906ab66ada6afa6b176b30",128);
+    wt_hex_chunk("6b446b556b616b696b6e6b706b6f6b6c6b686b646b606b5d6b5b6b5c6b606b676b726b806b926ba86bc16bdd6bfd6c1e6c416c666c8a6cae6cd16cf26d116d2d6d456d5b6d6c6d7a6d836d896d8c6d8c6d8a6d866d816d7b6d756d716d6d6d6c6d6d6d716d796d846d926da46db96dd16dec6e086e276e466e666e856ea46ec16edc6ef46f0a6f1c6f2b6f366f3d6f426f436f416f3e6f386f326f2a6f236f1d6f186f146f136f156f1a6f216f2d6f3b6f4c6f616f776f906fab6fc66fe26ffe70197032704a705f70727082708e7097709d70a0709f709c70977090708870807077706f706870637060705f70617066706e707a7088709970ad70c270d970f1",256);
+    wt_hex_chunk("710a7122713a7151716671797189719671a171a871ac71ad71ab71a771a07198718e7184717a717071687161715b71597158715b7161716971757183719371a671ba71cf71e571fb721072247237724872567261726a726f72727271726e726872607256724b723f72347228721e7215720d720872067206720a7210721972247232724272547266727a728d72a072b272c272d172dd72e772ee72f172f272f072eb72e472da72cf72c372b572a8729b728e7283727a7273726e726c726d727172787281728c729a72a972b972cb72dc72ed72fd730b73187322732a733073327331732d7327731e7313730672f872e972da72cb72bd72af72a4729b72947290",384);
+    wt_hex_chunk("728e72907294729b72a472af72bd72cb72da72e972f873067313731e7327732d733173327330732a73227318730b72fd72ed72dc72cb72b972a9729a728c728172787271726d726c726e7273727a7283728e729b72a872b572c372cf72da72e472eb72f072f272f172ee72e772dd72d172c272b272a0728d727a7266725472427232722472197210720a720672067208720d7215721e72287234723f724b725672607268726e72717272726f726a72617256724872377224721071fb71e571cf71ba71a671937183717571697161715b71587159715b716171687170717a7184718e719871a071a771ab71ad71ac71a871a171967189717971667151713a7122",512);
+    wt_hex_chunk("710a70f170d970c270ad70997088707a706e70667061705f706070637068706f70777080708870907097709c709f70a0709d7097708e70827072705f704a703270196ffe6fe26fc66fab6f906f776f616f4c6f3b6f2d6f216f1a6f156f136f146f186f1d6f236f2a6f326f386f3e6f416f436f426f3d6f366f2b6f1c6f0a6ef46edc6ec16ea46e856e666e466e276e086dec6dd16db96da46d926d846d796d716d6d6d6c6d6d6d716d756d7b6d816d866d8a6d8c6d8c6d896d836d7a6d6c6d5b6d456d2d6d116cf26cd16cae6c8a6c666c416c1e6bfd6bdd6bc16ba86b926b806b726b676b606b5c6b5b6b5d6b606b646b686b6c6b6f6b706b6e6b696b616b55",640);
+    wt_hex_chunk("6b446b306b176afa6ada6ab66a906a686a3e6a1469ea69c1699a697569536934691a690368f168e268d868d268ce68ce68cf68d168d468d768d868d768d468cd68c268b3689f6887686a6848682267f967cc679d676c673a670966d866a9667d6654662f660e65f265db65c865ba65b065aa65a765a665a765a865a965a965a665a16598658a6577655f6542651f64f764ca64986463642a63f063b46379633e630562cf629d626f62466222620461ec61d961cb61c161bc61b961b861b861b761b561b161aa619d618c617561576133610860d760a0606360215fdc5f945f4a5f005eb75e705e2c5ded5db25d7e5d505d295d085cef5cdb5cce5cc45cbf5cbc",768);
+    wt_hex_chunk("5cbb5cb95cb65cb05ca65c965c805c625c3d5c0f5bd85b995b535b055ab15a5759fa599a593a58da587d582457cf5782573c56fe56c9569d5679565e564b563d56365631562f562d56295621561455ff55e255ba5588554a550054ab544a53de536952ec526951e2515a50d1504c4fcb4f514ee14e7b4e204dd24d924d5e4d374d1b4d094d004cfc4cfc4cfc4cfa4cf24ce24cc74c9e4c644c194bba4b474abf4a24497548b547e547094624453a444e4365428341ac40e3402d3f8b3f013e903e393dfa3dd43dc33dc53dd53dee3e0a3e223e2e3e273e043dbd3d493ca13bbd3a9639253766355432ee30312d1e29b625fd21f81dac1920145e0f6f0a5e0534",896);
+    wt_hex_chunk("0000faccf5a2f091eba2e6e0e254de08da03d64ad2e2cfcfcd12caacc89ac6dbc56ac443c35fc2b7c243c1fcc1d9c1d2c1dec1f6c212c22bc23bc23dc22cc206c1c7c170c0ffc075bfd3bf1dbe54bd7dbc9bbbb2bac6b9dcb8f7b81bb74bb68bb5dcb541b4b9b446b3e7b39cb362b339b31eb30eb306b304b304b304b300b2f7b2e5b2c9b2a2b26eb22eb1e0b185b11fb0afb035afb4af2faea6ae1ead97ad14ac97ac22abb6ab55ab00aab6aa78aa46aa1eaa01a9eca9dfa9d7a9d3a9d1a9cfa9caa9c3a9b5a9a2a987a963a937a902a8c4a87ea831a7dca783a726a6c6a666a606a5a9a54fa4fba4ada467a428a3f1a3c3a39ea380a36aa35aa350a34aa347",1024);
+    wt_hex_chunk("a345a344a341a33ca332a325a311a2f8a2d7a2b0a282a24ea213a1d4a190a149a100a0b6a06ca0249fdf9f9d9f609f299ef89ecd9ea99e8b9e749e639e569e4f9e4b9e499e489e489e479e449e3f9e359e279e149dfc9dde9dba9d919d639d319cfb9cc29c879c4c9c109bd69b9d9b689b369b099ae19abe9aa19a899a769a689a5f9a5a9a579a579a589a599a5a9a599a569a509a469a389a259a0e99f299d199ac99839957992898f798c6989498639834980797de97b8979697799761974d973e9733972c972997289729972c972f973197329732972e9728971e970f96fd96e696cc96ad968b9666963f961695ec95c295989570954a9526950694e994d0",1152);
+    wt_hex_chunk("94bc94ab949f949794929490949194949498949c94a094a394a594a494a09499948e9480946e9458943f9423940393e293bf939a93769352932f930e92ef92d392bb92a592949286927d9277927492749276927a927f9285928b928f929392949293928f9287927c926e925c9247922f921491f891d991ba919a917b915c913f9124910c90f690e490d590ca90c390be90bd90bf90c290c890ce90d690dd90e390e890ec90ed90eb90e690df90d390c590b4909f908990709055903a901e90028fe78fce8fb68fa18f8e8f7e8f728f698f638f608f618f648f698f708f788f808f898f918f988f9d8fa08fa18f9f8f9a8f928f868f788f678f538f3e8f278f0f",1280);
+    wt_hex_chunk("8ef68ede8ec68eaf8e9a8e878e778e6a8e5f8e588e548e538e558e598e608e688e728e7c8e868e908e988e9f8ea58ea78ea88ea58e9f8e978e8b8e7d8e6d8e5a8e468e318e1b8e058df08ddc8dc98db88daa8d9f8d968d918d8e8d8f8d928d988da08daa8db58dc18dcc8dd88de28deb8df38df88dfa8dfa8df68df08de78ddc8dce8dbe8dac8d9a8d868d738d608d4e8d3e8d2f8d238d198d128d0f8d0e8d108d158d1c8d268d318d3d8d4b8d588d658d728d7d8d868d8d8d928d948d938d8f8d888d7f8d748d668d578d478d358d248d138d038cf58ce88cde8cd68cd08cce8ccf8cd38cd98ce28ced8cfa8d088d178d268d358d438d518d5c8d658d6c8d70",1408);
+    wt_hex_chunk("8d728d708d6c8d658d5c8d518d438d358d268d178d088cfa8ced8ce28cd98cd38ccf8cce8cd08cd68cde8ce88cf58d038d138d248d358d478d578d668d748d7f8d888d8f8d938d948d928d8d8d868d7d8d728d658d588d4b8d3d8d318d268d1c8d158d108d0e8d0f8d128d198d238d2f8d3e8d4e8d608d738d868d9a8dac8dbe8dce8ddc8de78df08df68dfa8dfa8df88df38deb8de28dd88dcc8dc18db58daa8da08d988d928d8f8d8e8d918d968d9f8daa8db88dc98ddc8df08e058e1b8e318e468e5a8e6d8e7d8e8b8e978e9f8ea58ea88ea78ea58e9f8e988e908e868e7c8e728e688e608e598e558e538e548e588e5f8e6a8e778e878e9a8eaf8ec68ede",1536);
+    wt_hex_chunk("8ef68f0f8f278f3e8f538f678f788f868f928f9a8f9f8fa18fa08f9d8f988f918f898f808f788f708f698f648f618f608f638f698f728f7e8f8e8fa18fb68fce8fe79002901e903a905590709089909f90b490c590d390df90e690eb90ed90ec90e890e390dd90d690ce90c890c290bf90bd90be90c390ca90d590e490f6910c9124913f915c917b919a91ba91d991f89214922f9247925c926e927c9287928f929392949293928f928b9285927f927a9276927492749277927d9286929492a592bb92d392ef930e932f93529376939a93bf93e294039423943f9458946e9480948e949994a094a494a594a394a0949c949894949491949094929497949f94ab",1664);
+    wt_hex_chunk("94bc94d094e995069526954a9570959895c295ec9616963f9666968b96ad96cc96e696fd970f971e9728972e973297329731972f972c972997289729972c9733973e974d97619779979697b897de980798349863989498c698f799289957998399ac99d199f29a0e9a259a389a469a509a569a599a5a9a599a589a579a579a5a9a5f9a689a769a899aa19abe9ae19b099b369b689b9d9bd69c109c4c9c879cc29cfb9d319d639d919dba9dde9dfc9e149e279e359e3f9e449e479e489e489e499e4b9e4f9e569e639e749e8b9ea99ecd9ef89f299f609f9d9fdfa024a06ca0b6a100a149a190a1d4a213a24ea282a2b0a2d7a2f8a311a325a332a33ca341a344",1792);
+    wt_hex_chunk("a345a347a34aa350a35aa36aa380a39ea3c3a3f1a428a467a4ada4fba54fa5a9a606a666a6c6a726a783a7dca831a87ea8c4a902a937a963a987a9a2a9b5a9c3a9caa9cfa9d1a9d3a9d7a9dfa9ecaa01aa1eaa46aa78aab6ab00ab55abb6ac22ac97ad14ad97ae1eaea6af2fafb4b035b0afb11fb185b1e0b22eb26eb2a2b2c9b2e5b2f7b300b304b304b304b306b30eb31eb339b362b39cb3e7b446b4b9b541b5dcb68bb74bb81bb8f7b9dcbac6bbb2bc9bbd7dbe54bf1dbfd3c075c0ffc170c1c7c206c22cc23dc23bc22bc212c1f6c1dec1d2c1d9c1fcc243c2b7c35fc443c56ac6dbc89acaaccd12cfcfd2e2d64ada03de08e254e6e0eba2f091f5a2facc",1920);
+    wt_build(11);
+    // VoiceAh
+    wt_hex_chunk("0000086d10c518ef20d8286b2f9636493c76421447194b804f495272550256fd586e595f59de59f959c15945589857c956e956085533547953e3537b5348534f5392541354d055c656f0584759c55b5f5d0e5ec96084623963dd656a66d8682269446a3a6b046ba06c116c596c7b6c7c6c616c316bf16ba86b5d6b156ad66aa66a876a7f6a8f6ab96afc6b596bcc6c556cf06d976e486efe6fb270617105719b721d728a72dd731573327332731672e07291722d71b6713070a070096f6f6ed76e446db96d3a6cc96c686c186bd86baa6b8b6b7b6b776b7d6b896b996ba96bb66bbc6bb86ba96b8a6b5b6b1a6ac66a5f69e6695b68c06817676266a465df6518",0);
+    wt_hex_chunk("6450638c62cd6216616a60ca60385fb45f3f5ed85e805e335df25dba5d885d5b5d305d035cd45c9f5c615c1b5bc95b6a5aff5a875a02597258d65831578556d3561e556854b45404535b52b952215194511450a0503a4fe04f924f4f4f164ee54eba4e934e6f4e4a4e224df74dc64d8d4d4b4d004caa4c4a4be04b6d4af04a6d49e3495648c5483547a6471a46944614459c452e44c9446f441f43d9439d4369433d431642f442d542b642964274424c421f41ea41ad4167411740bd405a3fed3f793efd3e7b3df53d6d3ce33c593bd13b4d3ace3a5539e33978391538ba3867381b37d537943758371e36e536ab3670363135ed35a2355034f63493342733b2",128);
+    wt_hex_chunk("333432ad321e318930ee304f2fae2f0a2e672dc62d272c8c2bf72b672ade2a5c29e0296b28fd2893282e27cd276d270f26b0264f25eb2583251624a2242723a4231a228921ef214f20a91ffe1f4e1e9c1de81d331c801bcf1b221a7a19d7193a18a51816178f170e1694162015b1154614de1478141313ad134512db126d11fb1183110610830ffb0f6e0edc0e450dac0d100c740bd70b3c0aa30a0f097e08f4087007f4077f071206ad064f05f905a9055f051a04d9049a045e042203e503a70367032402dd0293024401f1019b014200e600880029ffcbff6dff12febafe67fe18fdd0fd8ffd55fd23fcf9fcd6fcbbfca7fc9afc92fc8ffc90fc94fc99fca0",256);
+    wt_hex_chunk("fca6fcaafcadfcadfcaafca4fc9afc8cfc7bfc68fc51fc3afc21fc08fbf1fbdcfbc9fbbbfbb1fbadfbaffbb7fbc7fbddfbfafc1dfc46fc75fca9fce0fd1afd56fd93fdd0fe0cfe46fe7efeb2fee2ff0fff37ff5cff7cff99ffb3ffcbffe2fff7000c0024003d00590079009e00c700f50129016201a101e4022d027902c9031b036f03c40418046c04bd050b0556059d05e0061e0657068b06bb06e7071007350759077b079d07bf07e20807082f085b088a08bd08f50931097209b609fe0a490a970ae60b350b850bd30c200c6a0cb10cf40d330d6c0da10dd10dfb0e210e430e610e7c0e950eac0ec30ed90ef00f090f250f430f640f890fb20fdf10101044",384);
+    wt_hex_chunk("107b10b410ef112c116911a511e1121a1250128312b312dd1303132513411358136b137b1386138f1395139a139e13a313a813b013b913c513d413e713fe141814361457147b14a114c914f2151c1545156c159215b515d515f11609161d162c1636163c163e163d163816301627161c1612160715fe15f615f115ee15ef15f315fb160716161628163d1654166d168716a216bc16d416eb17001711171f1728172e1730172d1726171b170d16fc16e916d416be16a81693167f166c165d165016461640163d163e1642164916531660166e167c168b169a16a716b316bc16c216c516c416bf16b716aa16991684166d16531637161915fb15dd15bf15a31589",512);
+    wt_hex_chunk("1571155c154a153c1531152a152615241526152a152f1535153b154115451548154815461540153715291518150414eb14cf14b11490146d14491424140013dc13ba139a137c1361134a133513251317130d1306130212ff12fe12fe12fd12fd12fb12f812f212e912de12ce12bc12a5128b126e124d122a120511de11b6118e1166113f111a10f710d610b8109e1087107310631056104c1045103f103b103810341031102c1026101d101210030ff20fdd0fc40fa80f890f670f430f1d0ef50ecd0ea40e7c0e550e300e0d0ded0dcf0db50d9f0d8c0d7c0d6f0d660d5e0d590d550d520d4f0d4b0d470d410d380d2d0d1f0d0e0cfa0ce20cc70caa0c890c66",640);
+    wt_hex_chunk("0c420c1c0bf60bd00baa0b860b630b430b250b0b0af40ae00ad00ac30ab90ab20aad0aaa0aa80aa80aa70aa50aa30a9f0a990a900a850a760a640a4f0a370a1c09fe09df09bd099b097809550933091308f408d708be08a7089408840877086e08670863086208620864086608680869086a08680865085f0856084a083b0829081307fb07e107c407a6078707680748072a070d06f206d906c306b006a00693068a068406800680068106840688068d069206960698069906980694068d0683067606660653063d0625060b05ef05d305b60599057d0563054a053405210511050304f904f304ef04ee04f004f304f804fe0504050b05100514051605160514",768);
+    wt_hex_chunk("050e050504f904ea04d904c404ad0495047a045f04440429040f03f703e003cc03ba03ac03a0039803930391039103940399039f03a603ad03b403ba03bf03c203c203c003ba03b203a7039803870373035d0345032b031102f702dd02c402ac0297028302730265025b02540250024e025002530259025f0267026e0276027c0281028302840281027c02740268025a02480234021e020601ed01d301b901a001870170015b01490139012c0123011c01180118011a011e0123012a0132013901410147014b014e014e014b0146013d01310122011000fc00e600ce00b5009b0081006800500039002500130003fff8ffefffe9ffe6ffe5ffe8ffecfff2fff9",896);
+    wt_hex_chunk("00000007000e00140018001b001a001700110008fffdffedffdbffc7ffb0ff98ff7fff65ff4bff32ff1aff04fef0fedefecffec3febafeb5feb2feb2feb5feb9febffec7fecefed6feddfee2fee6fee8fee8fee4feddfed4fec7feb7fea5fe90fe79fe60fe47fe2dfe13fdfafde2fdccfdb8fda6fd98fd8cfd84fd7ffd7cfd7dfd7ffd84fd8afd92fd99fda1fda7fdadfdb0fdb2fdb0fdacfda5fd9bfd8dfd7dfd69fd54fd3cfd23fd09fceffcd5fcbbfca3fc8dfc79fc68fc59fc4efc46fc40fc3efc3efc41fc46fc4cfc53fc5afc61fc67fc6cfc6ffc6ffc6dfc68fc60fc54fc46fc34fc20fc09fbf1fbd7fbbcfba1fb86fb6bfb53fb3cfb27fb16fb07fafb",1024);
+    wt_hex_chunk("faf2faecfaeafaeafaecfaf0faf5fafcfb02fb08fb0dfb10fb12fb11fb0dfb07fafdfaeffadffaccfab6fa9dfa83fa67fa4afa2dfa11f9f5f9dbf9c3f9adf99af98af97df973f96cf968f967f968f96af96ef973f978f97cf97ff980f980f97cf976f96df960f950f93df927f90ef8f3f8d6f8b8f898f879f85af83cf81ff805f7edf7d7f7c5f7b6f7aaf7a1f79bf798f796f797f798f79af79cf79ef79ef79df799f792f789f77cf76cf759f742f729f70cf6edf6cdf6abf688f665f643f621f602f5e4f5c9f5b1f59cf58af57bf570f567f561f55df55bf559f558f558f556f553f54ef547f53df530f520f50cf4f5f4dbf4bdf49df47af456f430f40af3e4",1152);
+    wt_hex_chunk("f3bef39af377f356f339f31ef306f2f2f2e1f2d3f2c8f2bff2b9f2b5f2b1f2aef2abf2a7f2a2f29af291f284f274f261f24bf231f213f1f3f1d0f1abf184f15cf133f10bf0e3f0bdf099f077f058f03cf023f00eeffdefeeefe3efdaefd4efcfefccefc8efc5efc1efbbefb4efaaef9def8def79ef62ef48ef2aef09eee6eec1ee9aee72ee4aee22edfbedd6edb3ed92ed75ed5bed44ed32ed22ed17ed0eed08ed05ed03ed03ed02ed02ed01ecfeecfaecf3ece9ecdbeccbecb6ec9fec84ec66ec46ec24ec00ebdcebb7eb93eb70eb4feb31eb15eafceae8ead7eac9eac0eabaeab8eab8eabbeabfeac5eacbead1ead6eadaeadceadaead6eacfeac4eab6eaa4",1280);
+    wt_hex_chunk("ea8fea77ea5dea41ea23ea05e9e7e9c9e9ade993e97ce967e956e949e941e93ce93be93ee944e94de959e966e975e984e992e9a0e9ade9b7e9bee9c2e9c3e9c0e9bae9b0e9a3e994e981e96de958e942e92ce917e904e8f3e8e5e8dae8d3e8d0e8d2e8d8e8e1e8efe900e915e92ce944e95ee979e993e9ace9c3e9d8e9eae9f9ea05ea0dea11ea12ea0fea0aea02e9f9e9eee9e4e9d9e9d0e9c8e9c3e9c2e9c4e9cae9d4e9e3e9f7ea0fea2bea4bea6eea94eabbeae4eb0eeb37eb5feb85eba9ebcaebe8ec02ec19ec2cec3bec47ec50ec58ec5dec62ec66ec6bec71ec7aec85ec95eca8ecbfecdbecfded23ed4ded7dedb0ede6ee1fee5bee97eed4ef11ef4c",1408);
+    wt_hex_chunk("ef85efbceff0f021f04ef077f09cf0bdf0dbf0f7f110f127f13df154f16bf184f19ff1bdf1dff205f22ff25ff294f2cdf30cf34ff396f3e0f42df47bf4cbf51af569f5b7f602f64af68ef6cff70bf743f776f7a5f7d1f7f9f81ef841f863f885f8a7f8cbf8f0f919f945f975f9a9f9e2fa20fa63faaafaf5fb43fb94fbe8fc3cfc91fce5fd37fd87fdd3fe1cfe5ffe9efed7ff0bff39ff62ff87ffa7ffc3ffdcfff40009001e0035004d0067008400a400c900f1011e014e018201ba01f40230026d02aa02e603200357038b03ba03e3040604230439044904510453044f044504370424040f03f803df03c603af0398038503740366035c0356035303530356",1536);
+    wt_hex_chunk("035a03600367036c03700371036e036603590345032a030702dd02ab0271023001e80199014600ee00930035ffd7ff78ff1afebefe65fe0ffdbcfd6dfd23fcdcfc99fc59fc1bfbdefba2fb66fb27fae6faa1fa57fa07f9b1f953f8eef881f80cf790f70cf682f5f1f55df4c4f429f38cf2f0f254f1bbf124f092f005ef7deefaee7dee05ed93ed25ecbbec53ebedeb88eb22eabaea4fe9e0e96ce8f2e871e7eae75be6c6e629e586e4dee431e380e2cde218e164e0b2e002df57deb1de11dd77dce6dc5cdbd9db5edaeada7dda15d9b1d950d8f1d893d833d7d2d76dd703d695d620d5a4d522d499d409d374d2d9d23ad199d0f6d052cfb1cf12ce77cde2cd53",1664);
+    wt_hex_chunk("cccccc4ecbd9cb6dcb0acab0ca5eca13c9cfc990c955c91bc8e2c8a8c86cc82bc7e5c799c746c6ebc688c61dc5abc532c4b3c42fc3a7c31dc293c20bc185c103c087c013bfa6bf43bee9be99be53be16bde1bdb4bd8cbd6abd4abd2bbd0cbceabcc3bc97bc63bc27bbe1bb91bb37bad2ba64b9ecb96cb8e6b85ab7cbb73bb6aab61db593b510b493b420b3b6b356b300b2b5b273b23ab209b1deb1b6b191b16db146b11bb0eab0b1b06eb020afc6af60aeecae6caddfad47aca5abfcab4caa98a9e2a92da87ba7cfa72aa68ea5fea579a501a496a437a3e5a39fa361a32ca2fda2d0a2a5a278a246a20ea1cda180a128a0c1a04c9fc89f369e969dea9d339c74",1792);
+    wt_hex_chunk("9bb09ae89a21995c989e97e9974096a5961a95a1953a94e694a59476945794489444944a94579467947794839489948594759456942893e89398933792c6924791bc912990918ff78f608ed08e4a8dd38d6f8d208cea8cce8cce8ceb8d238d768de38e658efb8f9f904e910291b89269931093ab943494a795049547957195819579955a952a94eb94a39458940f93cf939f9384938593a793ef946094fc95c696bc97de99289a969c239dc79f7ca137a2f2a4a1a63ba7b9a910aa3aab30abedac6eacb1acb8ac85ac1dab87aacda9f8a917a837a768a6bba63fa607a622a6a1a792a903aafead8eb0b7b480b8e7bdecc38ac9b7d06ad795df28e711ef3bf793",1920);
+    wt_build(12);
+    // Vowel
+    wt_hex_chunk("000007100e17150c1be6229d29292f8235a13b7e4114465d4b554ff75440582e5bbe5ef061c5643b6656681769826a996b606bde6c176c106bcf6b5c6abc69f769126816670765ee64d063b3629d6193609b5fb85eef5e425db55d4a5d025cdf5ce05d065d505dbe5e4c5efa5fc460a861a362b163d064fa662c6763689a69ce6afc6c1f6d346e396f2b700770cb71767206727a72d2730e732e7332731b72eb72a3724671d4715070bd701e6f746ec36e0d6d556c9d6be96b396a9169f3695f68d9685f67f5679a6750671566e966ce66c166c166ce66e7670967336763679867ce6805683b686d689968be68da68ec68f168ea68d468b0687c683967e56782",0);
+    wt_hex_chunk("670f668e65fe656164b864046347628361b760e860165f425e705d9f5cd35c0c5b4d5a9559e8594458ad582157a2572f56ca5671562555e655b15588556855525543553a55375537553a553d554155425541553c55315521550954ea54c254915458541553ca5375531852b4524851d5515e50e150614fdf4f5c4ed94e574dd74d5c4ce54c754c0b4ba94b504b014abb4a804a4f4a294a0e49fe49f849fb4a084a1e4a3c4a614a8b4abb4aef4b264b5e4b974bcf4c064c3b4c6b4c984cbf4ce04cfa4d0d4d194d1e4d1a4d0f4cfd4ce34cc24c9b4c6e4c3b4c054bcb4b8e4b4f4b0f4ad04a914a544a1a49e449b24984495d493b491f490b48fd48f548f548fb",128);
+    wt_hex_chunk("4908491a4932494f496f499349ba49e24a0b4a344a5c4a824aa54ac44adf4af44b034b0c4b0d4b064af84ae04ac14a994a684a2f49ee49a5495648ff48a2484047d9476e47004690461e45ab453944c7445643e8437c431342ae424d41f04197414240f240a6405d40193fd73f983f5c3f203ee63eac3e713e353df83db73d733d2b3cde3c8b3c333bd53b6f3b033a8f3a1439923908387737df3740369b35f13540348c33d333163257319730d530122f502e8f2dcf2d122c582ba12aee2a40299528f0285027b4271e268c25ff257724f2247123f42379230022882212219c212620af20361fbc1f3e1ebe1e3b1db31d281c981c041b6b1ace1a2d198718dd",256);
+    wt_hex_chunk("182f177f16cb1615155d14a413ea1330127711c0110a10570fa70efb0e540db10d130c7c0bea0b5e0ad90a5a09e1096f0903089e083d07e3078d073c06ee06a5065e061a05d705960556051504d504930450040c03c5037c033102e30292023f01e90190013600d9007a001bffbbff5afef9fe99fe39fddcfd81fd28fcd3fc82fc35fbedfbaafb6cfb34fb02fad6fab0fa90fa76fa63fa55fa4cfa49fa4bfa51fa5afa68fa78fa8bfa9ffab5facbfae2faf8fb0dfb21fb34fb44fb52fb5dfb66fb6bfb6dfb6dfb69fb62fb59fb4dfb3ffb30fb1ffb0dfafafae7fad5fac3fab3faa4fa98fa8ffa89fa86fa87fa8cfa95faa3fab5faccfae7fb07fb2bfb53fb7f",384);
+    wt_hex_chunk("fbaefbe1fc16fc4efc87fcc2fcfdfd39fd74fdaffde9fe21fe57fe8afebbfee8ff12ff38ff5aff79ff93ffaaffbdffccffd8ffe0ffe6ffe9ffe9ffe8ffe6ffe3ffdfffdbffd8ffd6ffd5ffd6ffd9ffdeffe7fff20000001100270040005c007b009e00c400ed01180145017401a401d502070239026a029b02ca02f70322034b0371039403b303ce03e603fa040a0416041e042304230421041b0413040803fc03ed03de03ce03bd03ad039d038f03820377036e0367036303620365036b03740380039003a303b903d303ee040d042d044f0472049704bc04e105050529054c056d058d05aa05c505dc05f106030611061c062306270628062606210619060e",512);
+    wt_hex_chunk("060205f305e405d305c205b0059f058e057e05700564055a0553054e054c054e0553055b056705760589059f05b805d405f306140637065c068206a906d106f907210747076d079207b407d507f3080e0827083c084f085e086b0874087a087d087e087c08780872086b08620859084f0845083c0833082c08260822082008200824082a0833083f084f08610877089008ac08cb08ec09100935095d098509af09d90a030a2d0a570a7f0aa60acb0aef0b0f0b2e0b490b610b770b890b970ba30bab0bb10bb30bb20baf0baa0ba30b9b0b910b860b7b0b6f0b640b5a0b500b480b420b3d0b3b0b3b0b3d0b430b4b0b560b640b750b880b9e0bb60bd00bed0c0a",640);
+    wt_hex_chunk("0c2a0c490c6a0c8b0cab0ccb0cea0d070d230d3c0d540d690d7b0d8a0d960d9e0da30da50da40da00d980d8d0d800d700d5f0d4b0d360d1f0d080cf00cd80cc10caa0c940c800c6d0c5c0c4d0c410c370c300c2b0c290c2a0c2e0c340c3c0c470c530c610c710c810c930ca40cb60cc70cd80ce70cf50d010d0c0d140d190d1b0d1b0d180d110d070cfa0cea0cd70cc10ca90c8d0c700c510c300c0e0beb0bc80ba40b810b5e0b3c0b1b0afc0adf0ac30aaa0a940a800a6f0a610a550a4c0a460a420a410a420a450a490a4f0a560a5e0a660a6e0a750a7c0a820a860a890a890a880a840a7d0a740a670a580a460a300a1809fd09e009c0099e097a0954092e",768);
+    wt_hex_chunk("090608dd08b5088c0864083d081707f207d007af07900774075b07440730071f0711070606fd06f706f306f106f206f406f706fb07000705070a070e07120715071607160714070f070806fe06f206e306d106bc06a4068a066d064d062c060805e305bc0594056c0543051a04f104c904a2047d04590437041703f903de03c603b0039d038e03800376036f03690367036603670369036d03710376037b038003850388038a038b038a03870382037a036f03620352033f032a031102f602d902b902970273024e022701ff01d701af0187015f0138011200ed00cb00aa008b006f0056003f002b001a000c0000fff9fff2ffeeffedffedffeffff2fff6fffb",896);
+    wt_hex_chunk("00000005000a000e0011001300130012000e00070000fff4ffe6ffd5ffc1ffaaff91ff75ff56ff35ff13feeefec8fea1fe79fe51fe29fe01fdd9fdb2fd8dfd69fd47fd27fd0afceffcd6fcc1fcaefc9efc91fc86fc7efc79fc76fc75fc76fc78fc7bfc80fc85fc8afc8ffc93fc97fc99fc9afc99fc97fc91fc8afc80fc72fc63fc50fc3afc22fc07fbe9fbc9fba7fb83fb5efb37fb0ffae6fabdfa94fa6cfa44fa1df9f8f9d4f9b3f993f976f95cf944f92ff91df90ef902f8f8f8f1f8ecf8eaf8eaf8ebf8eef8f2f8f6f8fbf900f905f909f90cf90ef90ff90df909f903f8faf8eff8e1f8d0f8bcf8a5f88cf870f851f830f80ef7e9f7c3f79cf774f74bf723",1024);
+    wt_hex_chunk("f6faf6d2f6acf686f662f640f620f603f5e8f5d0f5baf5a8f599f58cf583f57cf578f577f577f57af57ef584f58bf592f59af5a2f5aaf5b1f5b7f5bbf5bef5bff5bef5baf5b4f5abf59ff591f580f56cf556f53df521f504f4e5f4c4f4a2f47ff45cf438f415f3f2f3d0f3aff390f373f357f33ff329f316f306f2f9f2eff2e8f2e5f2e5f2e7f2ecf2f4f2fff30bf319f328f339f34af35cf36df37ff38ff39ff3adf3b9f3c4f3ccf3d2f3d6f3d7f3d5f3d0f3c9f3bff3b3f3a4f393f380f36cf356f33ff328f310f2f8f2e1f2caf2b5f2a1f290f280f273f268f260f25cf25bf25df262f26af276f285f297f2acf2c4f2ddf2f9f316f335f355f375f396f3b7",1152);
+    wt_hex_chunk("f3d6f3f6f413f430f44af462f478f48bf49cf4aaf4b5f4bdf4c3f4c5f4c5f4c3f4bef4b8f4b0f4a6f49cf491f485f47af46ff465f45df456f451f44ef44df44ff455f45df469f477f489f49ff4b7f4d2f4f1f511f535f55af581f5a9f5d3f5fdf627f651f67bf6a3f6cbf6f0f714f735f754f770f789f79ff7b1f7c1f7cdf7d6f7dcf7e0f7e0f7def7daf7d4f7cdf7c4f7bbf7b1f7a7f79ef795f78ef788f784f782f783f786f78cf795f7a2f7b1f7c4f7d9f7f2f80df82bf84cf86ef893f8b9f8dff907f92ff957f97ef9a4f9c9f9ecfa0dfa2cfa48fa61fa77fa8afa99faa5faadfab2fab4fab2faadfaa6fa9cfa90fa82fa72fa61fa50fa3efa2dfa1cfa0d",1280);
+    wt_hex_chunk("f9fef9f2f9e7f9dff9daf9d8f9d9f9ddf9e4f9eff9fdfa0ffa24fa3bfa56fa73fa93fab4fad7fafbfb1ffb44fb69fb8efbb1fbd3fbf3fc12fc2dfc47fc5dfc70fc80fc8cfc95fc9bfc9efc9dfc99fc92fc89fc7efc71fc63fc53fc43fc32fc22fc13fc04fbf8fbedfbe5fbdffbddfbddfbe2fbeafbf6fc06fc1afc32fc4dfc6cfc8ffcb5fcdefd09fd36fd65fd96fdc7fdf9fe2bfe5cfe8cfebbfee8ff13ff3cff62ff85ffa4ffc0ffd9ffef0000000e001900220027002a002b002a002800250021001d001a001800170017001a00200028003400430056006d008700a600c800ee01180145017601a901df02170251028c02c70303033e037903b203ea041f",1408);
+    wt_hex_chunk("0452048104ad04d504f905190534054b055d056b05740579057a057705710568055c054d053d052b0519050604f304e104d004c104b304a7049e0497049304930495049a04a304ae04bc04cc04df04f30508051e0535054b056105750588059805a605af05b505b705b405ab059d058a05700550052a04fe04cc04940456041303cb037e032d02d8027f022401c70167010700a60045ffe5ff86ff27fecafe70fe17fdc1fd6efd1dfccffc84fc3bfbf4fbb0fb6dfb2bfaebfaaafa6afa29f9e6f9a2f95bf912f8c4f873f81df7c3f762f6fdf691f61ff5a6f527f4a2f416f384f2edf24ff1acf105f059efa9eef6ee40ed89ecd0ec16eb5ceaa3e9ebe935e881",1536);
+    wt_hex_chunk("e7d1e723e679e5d3e532e495e3fce368e2d8e24de1c5e142e0c2e044dfcadf51dedade64ddeedd78dd00dc87dc0cdb8fdb0eda89da01d974d8e2d84cd7b0d710d66bd5c0d512d45fd3a8d2eed231d171d0b0cfeecf2bce69cda9cceacc2dcb74cac0ca0fc965c8c0c821c789c6f8c66ec5ecc571c4fdc491c42bc3cdc375c322c2d5c28dc249c208c1cbc18fc154c11ac0e0c0a4c068c029bfe7bfa3bf5abf0ebebebe69be10bdb3bd52bcedbc84bc18bbaabb39bac7ba55b9e2b970b900b892b827b7c0b75eb701b6aab65bb612b5d1b598b567b53fb520b508b4fab4f3b4f4b4fdb50cb521b53cb55bb57eb5a4b5ccb5f5b61eb646b66db691b6b1b6ceb6e6",1664);
+    wt_hex_chunk("b6f8b705b70bb70bb703b6f5b6e1b6c5b6a3b67cb64eb61cb5e6b5acb56fb530b4f1b4b1b472b435b3fbb3c5b392b365b33eb31db303b2f1b2e6b2e2b2e7b2f3b306b320b341b368b395b3c5b3fab431b469b4a2b4dab511b545b575b59fb5c4b5e2b5f8b605b608b602b5f2b5d7b5b1b580b545b4ffb4b0b457b3f5b38bb31bb2a4b229b1a9b127b0a4b021af9faf1faea2ae2badb8ad4cace8ac8bac36abebaba8ab6fab3eab16aaf7aadfaacfaac4aabfaabeaabfaac3aac6aac9aac9aac6aabdaaaeaa98aa78aa4faa1aa9dba98fa936a8d1a85ea7dfa753a6bca618a56ba4b3a3f4a32da261a190a0be9fea9f189e499d7d9cb99bfc9b489a9f9a029972",1792);
+    wt_hex_chunk("98f1987e981b97c797849750972c9716970f9714972697429767979397c597fb98329868989d98cd98f799199932993f993f9932991798eb98b09866980b97a1972796a1960d956f94c79417936392ab91f3913d908c8fe28f438eb08e2c8dba8d5d8d158ce58cce8cd28cf28d2e8d868dfa8e8a8f358ff990d591c792cc93e1950496329766989d99d49b069c309d4f9e5d9f58a03ca106a1b4a242a2b0a2faa320a321a2fea2b6a24ba1bea111a0489f659e6d9d639c4d9b309a1298f997ea96ee9609954494a4943193f093e9942294a09567967e97e999aa9bc59e3ba110a442a7d2abc0b009b4abb9a3beecc482ca5fd07ed6d7dd63e41aeaf4f1e9f8f0",1920);
+    wt_build(13);
+    wt_builtin_ready=1;
+  );
+);
+
 function wt_try(slot, h) local(rs, n, got, frames, i, pos, i0, i1, frc, sc, L, hm, k, tb, pk)
 (
   rs = 2;
@@ -391,37 +840,7 @@ function wt_try(slot, h) local(rs, n, got, frames, i, pos, i0, i1, frc, sc, L, h
           fb[2*i + 1] = 0;
           i += 1;
         );
-        fft(fb, 2048);
-        fft_permute(fb, 2048);
-        memcpy(sp, fb, 4096);
-        L = 0;
-        loop(NL,
-          hm = max(1, floor(HC / pow(2, L)));
-          memcpy(fb, sp, 4096);
-          k = hm + 1;
-          while (k <= 2047 - hm) (
-            fb[2*k] = 0; fb[2*k + 1] = 0;
-            k += 1;
-          );
-          fb[0] = 0; fb[1] = 0;            // remove DC
-          fft_ipermute(fb, 2048);
-          ifft(fb, 2048);
-          tb = wt_base + (slot * NL + L) * 2049;
-          i = 0;
-          loop(2048, tb[i] = fb[2*i] / 2048; i += 1; );
-          tb[2048] = tb[0];
-          L += 1;
-        );
-        tb = wt_base + slot * NL * 2049;
-        pk = 0; i = 0;
-        loop(2048, pk = max(pk, abs(tb[i])); i += 1; );
-        (pk > 0.000001) ? (
-          sc = 0.9 / pk;
-          i = 0;
-          loop(NL * 2049, tb[i] *= sc; i += 1; );
-          wt_ok[slot] = 1;
-          rs = 1;
-        );
+        rs = wt_build(slot);
       );
     );
   );
@@ -878,6 +1297,7 @@ fc = max(min(fc, srate * ((ft <= 2) ? 0.25 : 0.45)), 20);
 vout = fo * amp * gain;
 );
 
+wt_load_standard();
 wt_load_all();
 last_sig = calc_sig();
 last_vm = slider50;
@@ -890,14 +1310,16 @@ update_params();
 );
 
 @block
+mrclear ? mr_clear();
+mrtarget=mr_amount(slider15)*0.01;
 (calc_sig() != last_sig) ? (
   last_sig = calc_sig();
   wt_load_all();
 );
 update_params();
 // Duplicate non-Off types are disallowed even if host automation selects them.
-fx_type1 = max(0,min(8,floor(slider63+0.5)));
-fx_type2 = max(0,min(8,floor(slider64+0.5)));
+fx_type1 = fx_valid_type(slider63);
+fx_type2 = fx_valid_type(slider64);
 fx_type2 == fx_type1 ? fx_type2 = 0;
 fx_type1 != fxst1[0] ? (fx_reset(fxst1,fxbuf1,fx_type1); fxst1[2]=slider56;);
 fx_type2 != fxst2[0] ? (fx_reset(fxst2,fxbuf2,fx_type2); fxst2[2]=slider60;);
@@ -964,6 +1386,8 @@ out = sat(vsum * vsc);
 fx_l = fx_r = out;
 fx_type1 > 0 ? fx_run(fxst1,fxbuf1,fx_type1,fx_l,fx_r,mod_map(mod_input(slider53),slider54,slider61,slider55),slider56);
 fx_type2 > 0 ? fx_run(fxst2,fxbuf2,fx_type2,fx_l,fx_r,mod_map(mod_input(slider57),slider58,slider62,slider59),slider60);
+// Global, non-MIDI master reverb, last in the signal chain.
+(mrtarget>0 || mrlev>0) ? master_reverb(fx_l,fx_r,mrtarget);
 spl0 = max(-1,min(1,fx_l));
 spl1 = max(-1,min(1,fx_r));
 out = (spl0+spl1)*0.5;
@@ -973,17 +1397,19 @@ scope_pos = (scope_pos + 1) & 1023;
 
 @serialize
 file_avail(0) < 0 ? (
-  ser_v = 2;
+  ser_v = 3;
   ser_n = USLOTS;
   while (ser_n > 0 && ubase[(ser_n - 1) * US] < 0) ( ser_n -= 1; );
 ) : (
   ser_v = ser_n = 0;
+  memset(bankbase,0,200);
   ser_i = 0; loop(USLOTS, ubase[ser_i * US] = -1; ser_i += 1; );
 );
 file_var(0, ser_v);
 file_var(0, ser_n);
 ser_n = max(0, min(USLOTS, ser_n));
 ser_v == 1 ? (
+  ser_n = min(32,ser_n); // version 1 held only 32 slots
   file_mem(0, 20000, ser_n * 80);
   ser_i=0;
   loop(ser_n,
@@ -996,6 +1422,7 @@ ser_v == 1 ? (
     ser_i+=1;
   );
 ) : file_mem(0, ubase, ser_n * US);
+ser_v >= 3 ? file_mem(0,bankbase,200);
 
 @gfx 1040 718
 
@@ -1016,11 +1443,12 @@ function TxC(str, cx, y) local(tw, th)
 );
 
 // ---------- parameter helpers ----------
-function pn(k) ( plg[k] ? log(slider(k) / pmn[k]) / log(pmx[k] / pmn[k]) : (slider(k) - pmn[k]) / (pmx[k] - pmn[k]); );
-function pv(k, n) ( plg[k] ? pmn[k] * exp(n * log(pmx[k] / pmn[k])) : pmn[k] + n * (pmx[k] - pmn[k]); );
+function pn(k) ( k == 15 ? mr_amount(slider15)*0.01 : plg[k] ? log(slider(k) / pmn[k]) / log(pmx[k] / pmn[k]) : (slider(k) - pmn[k]) / (pmx[k] - pmn[k]); );
+function pv(k, n) ( k == 15 ? mr_encode(100*n) : plg[k] ? pmn[k] * exp(n * log(pmx[k] / pmn[k])) : pmn[k] + n * (pmx[k] - pmn[k]); );
 
 function setp(k, v) local(m, stp)
 (
+  (k == 63 || k == 64) ? v = fx_valid_type(v);
   v = max(pmn[k], min(pmx[k], v));
   stp = pst[k];
   (stp > 0) ? v = pmn[k] + floor((v - pmn[k]) / stp + 0.5) * stp;
@@ -1059,7 +1487,9 @@ function enum_name(k, v, str)
 (
   (k == 1 || k == 3) ? (
     v < 7 ? strcpy(str, v == 0 ? "Saw" : v == 1 ? "Pulse" : v == 2 ? "Triangle" : v == 3 ? "Sine" : v == 4 ? "Supersaw" : v == 5 ? "Organ" : "Noise") :
-    wt_ok[v - 7] ? sprintf(str, "User %d: %s", v - 6, 110 + v - 7) : sprintf(str, "User %d (-)", v - 6);
+    v < 9 ? (
+      wt_ok[v - 7] ? sprintf(str, "User %d: %s", v - 6, 110 + v - 7) : sprintf(str, "User %d (-)", v - 6);
+    ) : strcpy(str, v == 9 ? "Accordion" : v == 10 ? "Brass" : v == 11 ? "Buzz" : v == 12 ? "Flute" : v == 13 ? "Hollow" : v == 14 ? "Metallic" : v == 15 ? "Oboe" : v == 16 ? "Reed" : v == 17 ? "Sax" : v == 18 ? "SoftSquare" : v == 19 ? "VoiceAh" : "Vowel");
   ) :
   k == 12 ? strcpy(str, v == 0 ? "Ladder 24 dB" : v == 1 ? "Ladder 18 dB" : v == 2 ? "Ladder 12 dB" : v == 3 ? "Low Pass 12 dB" : v == 4 ? "Band Pass" : v == 5 ? "High Pass 12 dB" : v == 6 ? "High Pass 24 dB" : v == 7 ? "Notch" : v == 8 ? "Comb" : "Formant (Vowel)") :
   k == 14 ? strcpy(str, v == 0 ? "Off (gate)" : v == 1 ? "CC2 (Breath)" : v == 2 ? "CC11 (Expr.)" : "Aftertouch") :
@@ -1068,7 +1498,7 @@ function enum_name(k, v, str)
   k == 33 ? strcpy(str, v == 0 ? "CC1 (Mod)" : v == 1 ? "CC11" : "CC74") :
   k == 44 ? strcpy(str, v == 0 ? "Add (Level)" : "Morph") :
   k == 50 ? strcpy(str, v == 0 ? "Legato Mono" : "Legato Poly") :
-  (k == 63 || k == 64) ? strcpy(str, v == 0 ? "Off" : v == 1 ? "Chorus" : v == 2 ? "Harmonic Exciter" : v == 3 ? "Soft Overdrive" : v == 4 ? "Air / Breath Noise" : v == 5 ? "Phaser" : v == 6 ? "Tremolo" : v == 7 ? "Wah" : "Reverb") :
+  (k == 63 || k == 64) ? strcpy(str, v == 0 ? "Off" : v == 1 ? "Chorus" : v == 2 ? "Harmonic Exciter" : v == 3 ? "Soft Overdrive" : v == 4 ? "Air / Breath Noise" : v == 5 ? "Phaser" : v == 6 ? "Tremolo" : v == 7 ? "Wah" : v == 8 ? "Flanger" : v == 9 ? "Cup Mute" : v == 10 ? "Flutter Tongue" : v == 11 ? "Aye-Aye (Vowel)" : "Lo-Fi Tape") :
   strcpy(str, v == 0 ? "Off" : "On");
 );
 
@@ -1078,7 +1508,7 @@ function st_name(s, str)
 );
 
 // ---------- randomizer: only sound settings that suit wind controller playing ----------
-// Never touched: breath/bite setup, breath curve, octave, glide, bend range, vibrato control, volume,
+// Never touched: breath/bite setup, breath curve, octave, glide, bend range, vibrato control,
 // voice mode, punch source/legato. Ranges are chosen so that the result stays playable:
 // the filter stays open enough, resonance stays below self-oscillation, attacks stay snappy.
 function rnd(a, b) ( a + rand(1) * (b - a); );
@@ -1086,9 +1516,9 @@ function rndl(a, b) ( exp(log(a) + rand(1) * (log(b) - log(a))); );
 
 function rwave() local(w)
 (
-  w = floor(rand(1) * 9);                                  // 0..8
+  w = floor(rand(1) * 21);                                 // basic, user and standard waves
   (w == 6) ? w = floor(rand(1) * 6);                       // no noise as an oscillator
-  (w >= 7 && !wt_ok[w - 7]) ? w = floor(rand(1) * 6);      // user waves only if loaded
+  (w >= 7 && !wt_ok[w - 7]) ? w = floor(rand(1) * 6);      // only use successfully prepared wavetables
   w;
 );
 
@@ -1097,6 +1527,7 @@ function randomize() local(k, t, ftp, sy, mo, w1, w2, f1, f2)
   k = 1;
   loop(64, undo_buf[k] = slider(k); k += 1; );
   undo_ok = 1;
+  setp(24,pdf[24]); // reset volume to the middle of its existing dB range every time
 
   // oscillators
   w1 = rwave(); w2 = rwave();
@@ -1106,11 +1537,10 @@ function randomize() local(k, t, ftp, sy, mo, w1, w2, f1, f2)
   t = rand(1);
   setp(1, w1); setp(3, w2);
   setp(2, rnd(30, 70));
-  setp(4, rnd(0, 14));
+  setp(4, rnd(0, 7));
   setp(5, rnd(35, 80));
-  setp(6, sy ? (t < 0.3 ? 7 : t < 0.55 ? 5 : t < 0.8 ? 12 : 9)
-             : (t < 0.55 ? 0 : t < 0.7 ? 7 : t < 0.85 ? 12 : t < 0.93 ? -12 : 5));
-  setp(7, rnd(0, 55));
+  // Random sounds stay at one musical pitch. Intervals and sub remain manually adjustable.
+  setp(6,0); setp(7,0);
   setp(8, rnd(6, 24));
   setp(25, rnd(0, 7));
   setp(42, sy); setp(43, rnd(4, 16));
@@ -1135,8 +1565,8 @@ function randomize() local(k, t, ftp, sy, mo, w1, w2, f1, f2)
   setp(51, rnd(0, 6)); setp(52, rnd(0, 50));
   // Randomize 0, 1 or 2 distinct effects; MIDI source assignments stay fixed.
   // Active slots get independent intensity, character, curve and MIDI ceiling.
-  f1 = rand(1) < 0.78 ? 1+floor(rand(8)) : 0;
-  f2 = rand(1) < 0.78 ? 1+floor(rand(8-(f1>0))) : 0;
+  f1 = rand(1) < 0.78 ? 1+floor(rand(12)) : 0;
+  f2 = rand(1) < 0.78 ? 1+floor(rand(12-(f1>0))) : 0;
   f1 > 0 && f2 >= f1 ? f2 += 1;
   setp(63,f1); setp(64,f2);
   setp(55,f1 ? rnd(5,100) : 0);
@@ -1159,7 +1589,7 @@ function undo_params() local(k)
 (
   undo_ok ? (
     k = 1;
-    loop(64, (pmx[k] != pmn[k]) ? setp(k, undo_buf[k]); k += 1; );
+    loop(64, (k != 15 && pmx[k] != pmn[k]) ? setp(k, undo_buf[k]); k += 1; );
     undo_ok = 0;
   );
 );
@@ -1179,7 +1609,7 @@ function btn(x, y, w, h, label, en) local(hov)
 
 // ---------- presets ----------
 // <<PRESETS-BEGIN
-function pskip(k) ( k == 14 || k == 22 || k == 24 || k == 33 || k == 53 || k == 54 || k == 57 || k == 58 || k == 61 || k == 62; );   // controller setup and volume are never changed by presets
+function pskip(k) ( k == 14 || k == 15 || k == 22 || k == 33 || k == 53 || k == 54 || k == 57 || k == 58 || k == 61 || k == 62; );   // controller setup and master reverb are never changed by internal presets
 
 function fname(p, str)
 (
@@ -1300,6 +1730,18 @@ function preset_step(d) local(idx, n, found)
   found ? load_idx(idx);
 );
 
+function bank_name(b,str) local(a,j,n)(
+  a=bankbase+b*25; n=max(0,min(24,a[0]));
+  n>0 ? (strcpy(str,"");j=0;loop(n,strcat(str,sprintf(#bc,"%c",a[j+1]));j+=1;);) : sprintf(str,"User Bank %d",b+1);
+);
+function bank_save(b,str) local(a,j,n)(
+  a=bankbase+b*25;n=min(24,strlen(str));a[0]=n;j=0;
+  loop(n,a[j+1]=str_getchar(str,j);j+=1;);
+);
+function commit_name() (
+  bank_edit>=0 ? bank_save(bank_edit,#ned) : (strlen(#ned)>0 && user_cur>=0 ? user_rename(user_cur,#ned););
+  bank_edit=-1;name_edit=0;
+);
 function preset_pick() local(i, sel)
 (
   strcpy(#pm, ">Factory presets");
@@ -1309,18 +1751,19 @@ function preset_pick() local(i, sel)
     (i == FACTORY_COUNT - 1) ? strcat(#pm, "<");
     (cur_idx == i) ? strcat(#pm, "!");
     fname(i, #pn1);
-    sprintf(#pl, "%02d  %s", i + 1, #pn1);
+    sprintf(#pl, "%02d  %s", i % 32 + 1, #pn1);
     strcat(#pm, #pl);
     i += 1;
   );
-  strcat(#pm, "|>User presets");
+
   i = 0;
   loop(USLOTS,
+    i%32==0 ? (bank_name(floor(i/32),#bn);strcat(#pm,sprintf(#bankhead,"|>%s",#bn)););
     strcat(#pm, "|");
-    (i == USLOTS - 1) ? strcat(#pm, "<");
+    (i % 32 == 31) ? strcat(#pm, "<");
     (cur_idx == FACTORY_COUNT + i) ? strcat(#pm, "!");
     user_name(i, #pn1);
-    sprintf(#pl, "%02d  %s", i + 1, #pn1);
+    sprintf(#pl, "%02d  %s", i % 32 + 1, #pn1);
     strcat(#pm, #pl);
     i += 1;
   );
@@ -1333,9 +1776,11 @@ function store_pick() local(i, sel)
   strcpy(#sm, "#STORE THE CURRENT SOUND IN A USER SLOT");
   i = 0;
   loop(USLOTS,
+    i%32==0 ? (bank_name(floor(i/32),#bn);strcat(#sm,sprintf(#bankhead,"|>%s",#bn)););
     strcat(#sm, "|");
+    i%32==31 ? strcat(#sm,"<");
     user_name(i, #pn1);
-    sprintf(#pl, "%02d  %s", i + 1, #pn1);
+    sprintf(#pl, "%02d  %s", i % 32 + 1, #pn1);
     strcat(#sm, #pl);
     i += 1;
   );
@@ -1355,16 +1800,62 @@ function name_keys() local(ch)
     ch = gfx_getchar();
     while (ch > 0) (
       (ch == 13) ? (
-        (strlen(#ned) > 0 && user_cur >= 0) ? user_rename(user_cur, #ned);
-        name_edit = 0;
+        commit_name();
       ) : (ch == 27) ? (
         name_edit = 0;
       ) : (ch == 8) ? (
         (strlen(#ned) > 0) ? str_setlen(#ned, strlen(#ned) - 1);
-      ) : (ch >= 32 && ch < 127 && strlen(#ned) < 24) ? (
+      ) : (ch >= 32 && ch < 127 && ch!=124 && ch!=60 && ch!=62 && ch!=33 && ch!=35 && strlen(#ned) < 24) ? (
         strcat(#ned, sprintf(#nc, "%c", ch));
       );
       ch = name_edit ? gfx_getchar() : 0;
+    );
+  );
+);
+
+// Shared memory protocol, one pending operation per REAPER process.
+// [0] helper ready magic; [2] state; [3] request token; [4] destination bank.
+function bank_io_poll() local(i,a,b) (
+  bio_token>0 ? (
+    gmem[3]!=bio_token || gmem[2]==0 ? bio_token=0 :
+    gmem[2]==3 ? (
+      b=bio_bank;
+      a=bankbase+25*b; i=0;
+      loop(25,a[i]=gmem[16+i];i+=1;);
+      a=ubase+b*32*US;i=0;
+      loop(32*US,a[i]=gmem[41+i];i+=1;);
+      user_cur>=b*32 && user_cur<(b+1)*32 ? (
+        user_cur=-1;name_edit=0;strcpy(#cur_name,"(current sound)");
+      );
+      gmem[2]=4; bio_token=0;
+    );
+  );
+);
+function bank_io_begin(op,b) local(i,a) (
+  gmem[0]!=728031 ? (
+    gfx_showmenu("#Start EWI_Bank_IO.lua in REAPER Actions first");
+  ) : gmem[2]!=0 ? (
+    gfx_showmenu("#Another bank operation is in progress");
+  ) : (
+    bio_bank=b;
+    bio_token=time_precise()+rand(0.001);
+    gmem[3]=bio_token;gmem[4]=b;
+    a=bankbase+25*b;i=0;loop(25,gmem[16+i]=a[i];i+=1;);
+    op==2 ? (
+      a=ubase+b*32*US;i=0;loop(32*US,gmem[41+i]=a[i];i+=1;);
+      gmem[2]=1;
+    ) : gmem[2]=2;
+  );
+);
+function bank_menu() local(op,b,i) (
+  gfx_x=ox+846*z;gfx_y=oy+78*z;
+  op=gfx_showmenu("Rename bank|Export bank...|Import bank...");
+  op>0 ? (
+    strcpy(#bm,"");i=0;
+    loop(8,i>0?strcat(#bm,"|");bank_name(i,#bn);strcat(#bm,#bn);i+=1;);
+    b=gfx_showmenu(#bm)-1;
+    b>=0 && b<8 ? (
+      op==1 ? (bank_edit=b;bank_name(b,#ned);name_edit=1;) : bank_io_begin(op,b);
     );
   );
 );
@@ -1395,19 +1886,18 @@ function preset_bar() local(hov, tw, th)
     mouse_click = 0;
   );
   btn(402, 50, 90, 28, "STORE", 1) ? store_pick();
-  btn(500, 50, 80, 28, name_edit ? "OK" : "NAME", user_cur >= 0) ? (
+  btn(500, 50, 80, 28, name_edit ? "OK" : "NAME", user_cur >= 0 || name_edit) ? (
     name_edit ? (
-      (strlen(#ned) > 0 && user_cur >= 0) ? user_rename(user_cur, #ned);
-      name_edit = 0;
+      commit_name();
     ) : (
-      name_edit = 1;
+      name_edit = 1; bank_edit=-1;
       strcpy(#ned, #cur_name);
     );
   );
   btn(610, 50, 130, 28, "RANDOMIZE", 1) ? randomize();
   btn(748, 50, 80, 28, "UNDO", undo_ok) ? undo_params();
   gfx_setfont(4); gfx_set(0.20, 0.22, 0.26, 1);
-  Txt("Keeps breath/bite setup and volume.", 846, 57);
+  btn(846,50,115,28,"BANKS",!name_edit) ? bank_menu();
 );
 
 function filter_hint(t, str)
@@ -1469,7 +1959,7 @@ function knob(x, y, k, label, unit, dec) local(r, n, a, hov, d, i, v, ws, da)
     setp(k, pv(k, min(1, max(0, drag_n0 + d))));
   );
   (hov && mouse_wheel != 0) ? (
-    ws = plg[k] ? 0.02 : (pst[k] > 0 ? pst[k] / (pmx[k] - pmn[k]) : 0.02);
+    ws = k == 15 ? 0.01 : plg[k] ? 0.02 : (pst[k] > 0 ? pst[k] / (pmx[k] - pmn[k]) : 0.02);
     setp(k, pv(k, min(1, max(0, pn(k) + (mouse_wheel > 0 ? 1 : -1) * ws))));
     mouse_wheel = 0;
   );
@@ -1487,28 +1977,33 @@ function knob(x, y, k, label, unit, dec) local(r, n, a, hov, d, i, v, ws, da)
   Cir(x + sin(a) * r * 0.65, y - cos(a) * r * 0.65, 2.6, 1);
   gfx_setfont(4);
   gfx_set(0.06, 0.07, 0.10, da);
-  TxC(label, x, y + r + 4);
-  v = slider(k);
+  k == 15 ? Txt(label,x-94,y-13) : TxC(label, x, y + r + 4);
+  v = k == 15 ? mr_amount(slider15) : slider(k);
   (k == 53 || k == 57) ? (
     v < 0 ? strcpy(#kv, "Off") : v == 120 ? strcpy(#kv,"Aftertouch") : v == 121 ? strcpy(#kv,"Fixed") : sprintf(#kv, "CC %.0f", v);
   ) :
   (k == 56 || k == 60) ? (
-    fx_ui_type = k == 56 ? slider63 : slider64;
+    fx_ui_type = fx_valid_type(k == 56 ? slider63 : slider64);
     fx_ui_val = fx_char(fx_ui_type,v);
-    (fx_ui_type == 1 || fx_ui_type == 5 || fx_ui_type == 6) ? sprintf(#kv,"%.2f Hz",fx_ui_val) :
-    (fx_ui_type == 2 || fx_ui_type == 4) ? sprintf(#kv,"%.0f Hz",fx_ui_val) :
+    (fx_ui_type == 1 || fx_ui_type == 5 || fx_ui_type == 6 || fx_ui_type == 10 || fx_ui_type == 8) ? sprintf(#kv,"%.2f Hz",fx_ui_val) :
+    (fx_ui_type == 2 || fx_ui_type == 4 || fx_ui_type == 9) ? sprintf(#kv,"%.0f Hz",fx_ui_val) :
     fx_ui_type == 3 ? sprintf(#kv,"%.1fx",fx_ui_val) :
     fx_ui_type == 7 ? sprintf(#kv,"Q %.1f",fx_ui_val) :
-    fx_ui_type == 8 ? sprintf(#kv,"%.2f s",fx_ui_val) : strcpy(#kv,"-");
+    fx_ui_type == 11 ? sprintf(#kv,"%.2fx",fx_ui_val) :
+    fx_ui_type == 12 ? sprintf(#kv,"%.0f%%",fx_ui_val*100) : strcpy(#kv,"-");
   ) :
   (k == 48) ? strcpy(#kv, v < 0.5 ? "A" : v < 1.5 ? "E" : v < 2.5 ? "I" : v < 3.5 ? "O" : "U") :
   dec == 0 ? sprintf(#kv, "%.0f%s", v, unit) :
   dec == 1 ? sprintf(#kv, "%.1f%s", v, unit) : sprintf(#kv, "%.2f%s", v, unit);
   gfx_set(ar, ag, ab, da);
-  TxC(#kv, x, y + r + 18);
+  k == 15 ? Txt(#kv,x-94,y+2) : TxC(#kv, x, y + r + 18);
 );
 
-function dd(x, y, w, h, k, cnt, label) local(hov, i, v, sel, tw, th)
+// Display user WAV slots first, without changing any stored waveform or slider IDs.
+function dd_item(k,i) (
+  (k==1 || k==3) ? (i<2 ? i+7 : i<9 ? i-2 : i) : i;
+);
+function dd(x, y, w, h, k, cnt, label) local(hov, i, v, sel, tw, th, item)
 (
   v = floor(slider(k) + 0.5);
   hov = mx >= x && mx < x + w && my >= y && my < y + h;
@@ -1532,16 +2027,18 @@ function dd(x, y, w, h, k, cnt, label) local(hov, i, v, sel, tw, th)
     i = 0;
     loop(cnt,
       i > 0 ? strcat(#menu, "|");
-      v == i ? strcat(#menu, "!");
-      enum_name(k, i, #nm);
+      item=dd_item(k,i);
+      v == item ? strcat(#menu, "!");
+      enum_name(k,item,#nm);
       strcat(#menu, #nm);
       i += 1;
     );
     gfx_x = ox + x * z; gfx_y = oy + (y + h) * z;
     sel = gfx_showmenu(#menu);
     sel > 0 ? (
-      setp(k,sel-1);
-      (k == 63 || k == 64) && sel > 1 && slider(127-k) == sel-1 ? setp(127-k,0);
+      item=dd_item(k,sel-1);
+      setp(k,item);
+      (k == 63 || k == 64) && item > 0 && slider(127-k) == item ? setp(127-k,0);
     );
     mouse_click = 0;
   );
@@ -1698,8 +2195,8 @@ function modgraph(x, y, w, h, cc, shape, maxin, depth) local(i, t, px, py, xx, y
 
 function fx_label(typ,str)
 (
-  strcpy(str, typ == 1 || typ == 5 || typ == 6 ? "RATE" : typ == 2 || typ == 4 ? "TONE" :
-    typ == 3 ? "DRIVE" : typ == 7 ? "RESONANCE" : typ == 8 ? "DECAY" : "CHARACTER");
+  strcpy(str, typ == 1 || typ == 5 || typ == 6 || typ == 10 || typ == 8 ? "RATE" : typ == 2 || typ == 4 ? "TONE" :
+    typ == 3 ? "DRIVE" : typ == 7 ? "RESONANCE" : typ == 9 ? "COLOR" : typ == 11 ? "SHARPNESS" : typ == 12 ? "AGE" : "CHARACTER");
 );
 
 // ---------- scale + mouse ----------
@@ -1722,6 +2219,7 @@ mouse_click = mouse_down && !mouse_prev;
 );
 
 name_keys();
+bank_io_poll();
 
 // ---------- background + header ----------
 gfx_set(1, 1, 1, 1);
@@ -1747,6 +2245,7 @@ gfx_set(0.20 + 0.7 * lvl, 0.65 - 0.35 * lvl, 0.35 - 0.2 * lvl, 1); Rct(906, 18, 
 gfx_set(0.45, 0.46, 0.50, 1); Rct(906, 18, 216, 14, 0);
 
 preset_bar();
+pal(2); knob(1093,64,15,"REVERB","%",0);
 
 // ---------- row 1: user waves, oscillators, mix, sync ----------
 panel(10, 90, 216, 160, "USER WAVES", 2);
@@ -1757,7 +2256,7 @@ Txt("Pick files with the 2 sliders above.", 20, 220);
 
 panel(234, 90, 216, 160, "OSCILLATOR 1", 0);
 wavebox(244, 122, 76, 44, slider1, slider2 / 100);
-dd(328, 140, 112, 24, 1, 9, "WAVEFORM");
+dd(328, 140, 112, 24, 1, 21, "WAVEFORM");
 dim = !(slider1 == 1 || slider3 == 1);
 knob(272, 196, 2, "WIDTH", "%", 0);
 dim = 0;
@@ -1768,7 +2267,7 @@ dim = 0;
 
 panel(458, 90, 216, 160, "OSCILLATOR 2", 1);
 wavebox(468, 122, 76, 44, slider3, slider2 / 100);
-dd(552, 140, 112, 24, 3, 9, "WAVEFORM");
+dd(552, 140, 112, 24, 3, 21, "WAVEFORM");
 knob(496, 196, 4, "DETUNE", " ct", 1);
 dim = (slider44 == 1);
 knob(566, 196, 5, "LEVEL", "%", 0);
@@ -1850,30 +2349,30 @@ knob(1084, 532, 24, "VOLUME", " dB", 1);
 // ---------- row 4: independent MIDI effect mappings ----------
 
 panel(10, 594, 552, 144, "FX SLOT 1", 4);
-dd(20, 641, 170, 23, 63, 9, "EFFECT TYPE");
+dd(20, 641, 170, 23, 63, 13, "EFFECT TYPE");
 modgraph(20, 671, 170, 43, slider53, slider54, slider61, slider55);
 source_select(225,660,53);
 knob(295, 660, 54, "CURVE", "", 2);
 knob(365, 660, 61, "MAX IN", "", 0);
 knob(435, 660, 55, "DEPTH", "%", 0);
-fx_label(slider63,#fxlabel); dim = slider63==0;
+fx_label(slider63,#fxlabel); dim = fx_valid_type(slider63)==0;
 knob(505, 660, 56, #fxlabel, "", 0); dim=0;
 
 panel(570, 594, 552, 144, "FX SLOT 2", 3);
-dd(580, 641, 170, 23, 64, 9, "EFFECT TYPE");
+dd(580, 641, 170, 23, 64, 13, "EFFECT TYPE");
 modgraph(580, 671, 170, 43, slider57, slider58, slider62, slider59);
 source_select(785,660,57);
 knob(855, 660, 58, "CURVE", "", 2);
 knob(925, 660, 62, "MAX IN", "", 0);
 knob(995, 660, 59, "DEPTH", "%", 0);
-fx_label(slider64,#fxlabel); dim = slider64==0;
+fx_label(slider64,#fxlabel); dim = fx_valid_type(slider64)==0;
 knob(1065, 660, 60, #fxlabel, "", 0); dim=0;
 
 // ---------- footer ----------
 gfx_setfont(4); gfx_set(0.06, 0.07, 0.10, 1);
-Txt("WAV files go in: <REAPER resource path>/Data/EWI_Waves/   (REAPER: Options > Show REAPER resource path)", 12, 745);
+Txt("12 standard WAVs built in. Extra user WAVs: <REAPER resource path>/Data/EWI_Waves/ (reload to refresh).", 12, 745);
 gfx_set(0.20, 0.22, 0.26, 1);
-Txt("New files appear in the slot lists after the plugin has been reloaded.", 12, 760);
+Txt("Bank import/export: start EWI_Bank_IO.lua in REAPER Actions, then use BANKS.", 12, 760);
 
 mouse_prev = mouse_down;
 mouse_wheel = 0;
