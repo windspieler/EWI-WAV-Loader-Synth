@@ -2,6 +2,15 @@ name: Build Windows VST3
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish the tested build as a GitHub Release (public if the repository is public)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
 
 jobs:
   vst3:
@@ -14,8 +23,51 @@ jobs:
         run: cmake --build build --config Release --target EWIWavLoader_VST3 ewi_dsp_tests --parallel
       - name: DSP tests
         run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package complete VST3 bundle
+        shell: pwsh
+        run: |
+          $bundle = "build/EWIWavLoader_artefacts/Release/VST3/EWI WAV Loader Synth.vst3"
+          if (!(Test-Path -LiteralPath $bundle -PathType Container)) { throw "VST3 bundle not found" }
+          $binary = Join-Path $bundle "Contents/x86_64-win/EWI WAV Loader Synth.vst3"
+          if (!(Test-Path -LiteralPath $binary -PathType Leaf)) { throw "VST3 binary not found in bundle" }
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Compress-Archive -LiteralPath $bundle -DestinationPath "dist/EWI-WAV-Loader-Synth-Windows-x64.zip" -Force
       - uses: actions/upload-artifact@v4
         with:
           name: EWI-WAV-Loader-Synth-Windows-x64-VST3
           path: build/EWIWavLoader_artefacts/Release/VST3/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EWI-WAV-Loader-Synth-Release-Zip
+          path: dist/EWI-WAV-Loader-Synth-Windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    if: inputs.publish_release == true
+    needs: vst3
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: EWI-WAV-Loader-Synth-Release-Zip
+          path: dist
+      - name: Publish new version
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $cmake = Get-Content -Raw CMakeLists.txt
+          if ($cmake -notmatch 'project\(EWIWavLoader VERSION ([0-9]+\.[0-9]+\.[0-9]+)') { throw "Version missing in CMakeLists.txt" }
+          $version = $Matches[1]
+          $tag = "v$version"
+          # Never overwrite an existing version or tag. Bump CMakeLists.txt for each release.
+          git fetch --tags
+          if ($LASTEXITCODE -ne 0) { throw "Could not check existing tags" }
+          git show-ref --verify --quiet "refs/tags/$tag"
+          if ($LASTEXITCODE -eq 0) { throw "Tag $tag already exists; choose a new version or publish the existing draft manually." }
+          gh release create $tag "dist/EWI-WAV-Loader-Synth-Windows-x64.zip" --target "$env:GITHUB_SHA" --title "EWI WAV Loader Synth $version" --notes "Windows x64 VST3. Download the Windows ZIP under Assets, extract the complete .vst3 bundle and copy it to C:\Program Files\Common Files\VST3. Rescan your DAW's VST3 plugins." --latest
+          if ($LASTEXITCODE -ne 0) { throw "Release publication failed; build artifact remains available." }
