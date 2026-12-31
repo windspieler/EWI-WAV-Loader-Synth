@@ -23,6 +23,28 @@ inline std::string encodeBank(const BankFile& b){
     }
     return o.str();
 }
+// Common JSFX/VST3 bank: ASCII labels, raw parameter IDs, no custom wave data.
+inline std::string encodeCommonBank(const BankFile& b){
+    std::array<double,25+32*96> a{};
+    auto putName=[&](int base,const std::string& n){
+        int count=0;
+        for(unsigned char c:n){
+            if(count==24)break;
+            if(c<32||c>126||c=='|'||c=='<'||c=='>'||c=='!'||c=='#')c='_';
+            a[base+1+count++]=c;
+        }
+        a[base]=count;
+    };
+    putName(0,b.name);
+    for(int i=0;i<32;i++){
+        int base=25+96*i;const auto& entry=b.entries[i];
+        if(!entry.used){a[base]=-1;continue;}
+        putName(base,entry.name);auto v=entry.values;sanitizeBankValues(v);
+        for(auto d:parameters)if(d.id!=15)a[base+25+d.id]=v[d.id];
+    }
+    std::ostringstream o;o.imbue(std::locale::classic());o<<std::setprecision(17);
+    o<<"EWI_WAV_LOADER_BANK_V1\n";for(double x:a)o<<x<<'\n';return o.str();
+}
 inline bool decodeBank(const std::string& data,BankFile& dest){
     if(data.empty()||data.size()>1048576)return false;
     std::istringstream in(data);in.imbue(std::locale::classic());

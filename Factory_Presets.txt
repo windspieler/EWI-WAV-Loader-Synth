@@ -1,0 +1,35 @@
+EWI WAV Loader Synth 0.9.0 - 32 factory presets
+All patches: FX slots off, mono, standard output -9 dB.
+
+01  Init
+02  Classic Lead
+03  Sync Lead
+04  Soft Flute
+05  Vowel Sweep
+06  Comb Sweep
+07  Fat Brass
+08  Reed Solo
+09  Clarinet
+10  Oboe Nasal
+11  Sub Bass
+12  Synth Bass
+13  Pluck Lead
+14  Morph Dream
+15  Accordion Musette
+16  Velvet Brass
+17  Round Horn
+18  Electric Buzz
+19  Hollow Pipe
+20  Metallic Edge
+21  Wooden Oboe
+22  Soft Reed
+23  Warm Sax
+24  Soft Square Lead
+25  Human Voice
+26  Talking Vowels
+27  Glass Harmonics
+28  Dark Baritone
+29  Resonant Buzz
+30  Vintage Strings
+31  Plucked Mallet
+32  Chamber Organ

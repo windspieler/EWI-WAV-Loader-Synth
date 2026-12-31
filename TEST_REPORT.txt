@@ -1,9 +1,11 @@
-EWI WAV Loader Synth 0.8.1 -- verification report
+EWI WAV Loader Synth 0.9.0 -- verification report
 Standalone C++17 DSP / bank-codec verification
 Compiler: GCC (Linux), -O2 -Wall -Wextra -pedantic.
 Command: g++ -O2 -std=c++17 -Wall -Wextra -pedantic -I Source Tests/EngineTests.cpp -o ewi_dsp_tests && ./ewi_dsp_tests
-PASS: 62 parameters; 15 mono/FX-off factories; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.
-PASS: 12 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; independent hall; random pitch/volume invariants; native/legacy bank codec; 100000 randomizations (60793 dual, 34277 single, 4930 off).
+PASS: 62 parameters; 32 mono/FX-off factories; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.
+PASS: 12 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; independent hall; random pitch/volume invariants; native/shared bank codec; 100000 randomizations (60793 dual, 34277 single, 4930 off).
 
 Exact original single-cycle WAVs: all 12 PCM arrays regenerated from the supplied EWI_Waves archive, and all 12 original .wav files included.
 Windows JUCE/VST3 build and graphical plugin/host validation not executed here. The GitHub workflow builds the actual Windows VST3 and runs the same standalone tests before release publication.
+
+PASS: identical 32 factory name/parameter definitions in both versions, all original WAV files byte-identical to 0.8.1. Lua mock: common bank roundtrip, autosave, reload after simulated REAPER restart, corrupt bank protection. No live REAPER/JSFX UI or Windows JUCE verification.

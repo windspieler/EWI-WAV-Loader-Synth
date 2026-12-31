@@ -4,7 +4,7 @@
 
 using namespace juce;
 namespace {
-constexpr int W=1130,H=820, headerExtra=30;
+constexpr int W=1130,H=820, headerExtra=70;
 const Colour ink=Colour::fromRGB(22,27,36), muted=Colour::fromRGB(88,97,111);
 const Colour colours[]={Colour(0xffc46513),Colour(0xff2278ac),Colour(0xff278354),Colour(0xff7853b8),Colour(0xffb53866),Colour(0xff435fae)};
 struct Panel { int x,y,w,h,colour; const char* text; };
@@ -112,26 +112,27 @@ public:
         reset.onClick=[this]{
             proc.selectPreset(0);refresh();
         };
-        addAndMakeVisible(prev);prev.setButtonText("<");prev.setBounds(14,750,35,28);prev.onClick=[this]{proc.stepPreset(-1);refresh();};
+        addAndMakeVisible(prev);prev.setButtonText("<");prev.setBounds(14,750,35,28);prev.onClick=[this]{memoryNotice(proc.refreshUserBanks());proc.stepPreset(-1);refresh();};
         addAndMakeVisible(pick);pick.setBounds(54,750,320,28);pick.onClick=[this]{presetMenu(false);};
-        addAndMakeVisible(next);next.setButtonText(">");next.setBounds(379,750,35,28);next.onClick=[this]{proc.stepPreset(1);refresh();};
+        addAndMakeVisible(next);next.setButtonText(">");next.setBounds(379,750,35,28);next.onClick=[this]{memoryNotice(proc.refreshUserBanks());proc.stepPreset(1);refresh();};
         addAndMakeVisible(store);store.setButtonText("STORE");store.setBounds(424,750,90,28);store.onClick=[this]{presetMenu(true);};
         addAndMakeVisible(rename);rename.setButtonText("NAME");rename.setBounds(524,750,90,28);rename.onClick=[this]{
             editingBank=-1;nameEdit.setText(proc.presetName(proc.currentPreset()),false);nameEdit.setVisible(true);nameEdit.grabKeyboardFocus();nameEdit.selectAll();};
         addAndMakeVisible(bankRename);bankRename.setButtonText("BANK NAME");bankRename.setBounds(624,750,105,28);bankRename.onClick=[this]{
-            PopupMenu m;for(int b=0;b<8;b++)m.addItem(b+1,proc.bankName(b));
+            memoryNotice(proc.refreshUserBanks());PopupMenu m;for(int b=0;b<8;b++)m.addItem(b+1,proc.bankName(b));
             auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(&bankRename),[safe](int n){if(safe==nullptr||n==0)return;safe->editingBank=n-1;safe->nameEdit.setText(safe->proc.bankName(n-1),false);safe->nameEdit.setVisible(true);safe->nameEdit.grabKeyboardFocus();safe->nameEdit.selectAll();});};
         addAndMakeVisible(banks);banks.setButtonText("BANKS");banks.setBounds(739,750,105,28);banks.onClick=[this]{bankMenu();};
         addAndMakeVisible(nameEdit);nameEdit.setBounds(854,750,264,28);nameEdit.setInputRestrictions(24);nameEdit.setVisible(false);
-        nameEdit.onReturnKey=[this]{if(editingBank>=0)proc.renameBank(editingBank,nameEdit.getText());else proc.renamePreset(nameEdit.getText());editingBank=-1;nameEdit.setVisible(false);refresh();};
+        nameEdit.onReturnKey=[this]{if(editingBank>=0)memoryNotice(proc.renameBank(editingBank,nameEdit.getText()));else memoryNotice(proc.renamePreset(nameEdit.getText()));editingBank=-1;nameEdit.setVisible(false);refresh();};
         nameEdit.onEscapeKey=[this]{nameEdit.setVisible(false);};
         // Make room for the global reverb directly beneath the level meter.
         for(int i=0;i<getNumChildComponents();i++){auto* child=getChildComponent(i);if(child->getY()>=56)child->setTopLeftPosition(child->getX(),child->getY()+headerExtra);}
+        for(Component* c:std::array<Component*,8>{&prev,&pick,&next,&store,&rename,&bankRename,&banks,&nameEdit})c->setTopLeftPosition(c->getX(),87);
         auto* reverbLabel=knob(15,1086,51,2,"REVERB");
         sliders[15]->setBounds(1050,29,72,48);
         reverbLabel->setBounds(966,43,82,18);
         sliders[15]->setTooltip("Master hall reverb - 0% = off; independent of presets and Randomize.");
-        startTimerHz(30);refresh();
+        memoryNotice(proc.refreshUserBanks());startTimerHz(30);refresh();
     }
     ~Surface()override{
         stopTimer();chooser.reset();
@@ -146,6 +147,7 @@ public:
         g.drawText("LEVEL",876,1,80,13,Justification::centredLeft);
         Rectangle<float> meter(876,15,246,11);g.setColour(Colour(0xffd9e1e9));g.fillRoundedRectangle(meter,3);
         float lv=std::sqrt(jlimit(0.f,1.f,proc.level.load()));g.setColour(lv>.9f?Colour(0xffc46513):colours[2]);g.fillRoundedRectangle(meter.withWidth(meter.getWidth()*lv),3);
+        g.setColour(Colour(0xffeaf0f5));g.fillRoundedRectangle(Rectangle<float>(10,82,1112,38),4);
         g.addTransform(AffineTransform::translation(0.f,float(headerExtra)));
         for(auto p:panels){
             Rectangle<float> r(float(p.x),float(p.y),float(p.w),float(p.h));g.setColour(Colour(0xffeaf0f5));g.fillRoundedRectangle(r,4);
@@ -225,21 +227,23 @@ private:
             safe->proc.set(ewi::fxSourceIds[slot],value);safe->refresh();
         });
     }
+    void memoryNotice(const String& error){if(error.isNotEmpty())AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,"User preset memory",error);}
     void presetMenu(bool storing){
-        PopupMenu m,f,u;
+        memoryNotice(proc.refreshUserBanks());PopupMenu m,f,u;
         if(!storing)for(int i=0;i<ewi::factoryCount;i++)f.addItem(i+1,proc.presetName(i));
         for(int b=0;b<8;b++){PopupMenu group;for(int j=0;j<32;j++){int i=b*32+j;auto n=proc.presetName(i+ewi::factoryCount);group.addItem(i+ewi::factoryCount+1,String(j+1)+"  "+n,storing||n!="(empty)");}u.addSubMenu(proc.bankName(b),group);}
         if(!storing)m.addSubMenu("Factory presets",f);m.addSubMenu("User presets",u);
-        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->proc.storePreset(n-ewi::factoryCount-1);else safe->proc.selectPreset(n-1);safe->refresh();});
+        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->memoryNotice(safe->proc.storePreset(n-ewi::factoryCount-1));else safe->proc.selectPreset(n-1);safe->refresh();});
     }
     void bankMenu(){
-        PopupMenu m,exp,imp;
-        for(int b=0;b<8;b++){exp.addItem(1+b,proc.bankName(b));imp.addItem(101+b,proc.bankName(b));}
-        m.addSubMenu("Export bank...",exp);m.addSubMenu("Import bank...",imp);
+        memoryNotice(proc.refreshUserBanks());PopupMenu m,exp,imp,native;
+        for(int b=0;b<8;b++){exp.addItem(1+b,proc.bankName(b));imp.addItem(101+b,proc.bankName(b));native.addItem(201+b,proc.bankName(b));}
+        m.addSubMenu("Export bank (JSFX / VST3)...",exp);m.addSubMenu("Export bank + custom WAVs (VST3 only)...",native);m.addSubMenu("Import bank...",imp);
         auto safe=Component::SafePointer<Surface>(this);
         m.showMenuAsync(PopupMenu::Options().withTargetComponent(&banks),[safe](int n){
             if(safe==nullptr||n==0)return;
             if(n<100)safe->chooseBank(n-1,true);
+            else if(n>=200)safe->chooseBank(n-201,true,true);
             else{
                 int b=n-101;
                 AlertWindow::showOkCancelBox(MessageBoxIconType::QuestionIcon,"Import EWI bank",
@@ -248,19 +252,19 @@ private:
             }
         });
     }
-    void chooseBank(int b,bool exporting){
+    void chooseBank(int b,bool exporting,bool includeWaves=false){
         if(chooser)return;
         auto initial=File::getSpecialLocation(File::userDocumentsDirectory);
         if(exporting)initial=initial.getChildFile(File::createLegalFileName(proc.bankName(b))+".ewibank");
         chooser=std::make_unique<FileChooser>(exporting?"Export EWI user bank":"Import EWI user bank",initial,"*.ewibank");
         auto safe=Component::SafePointer<Surface>(this);
         int flags=FileBrowserComponent::canSelectFiles|(exporting?(FileBrowserComponent::saveMode|FileBrowserComponent::warnAboutOverwriting):FileBrowserComponent::openMode);
-        chooser->launchAsync(flags,[safe,b,exporting](const FileChooser& fc){
+        chooser->launchAsync(flags,[safe,b,exporting,includeWaves](const FileChooser& fc){
             if(safe==nullptr)return;
             auto file=fc.getResult();String msg;
             if(file!=File()){
                 if(exporting&&!file.hasFileExtension("ewibank"))file=file.withFileExtension("ewibank");
-                msg=exporting?safe->proc.exportBank(b,file):safe->proc.importBank(b,file);
+                msg=exporting?safe->proc.exportBank(b,file,includeWaves):safe->proc.importBank(b,file);
                 if(msg.isEmpty()){if(!exporting){safe->errors[0]=safe->errors[1]=String();safe->refresh();}msg=exporting?"Bank exported successfully.":"Bank imported successfully. Select a preset to hear it.";}
                 AlertWindow::showMessageBoxAsync(MessageBoxIconType::InfoIcon,"EWI user bank",msg);
             }
@@ -358,12 +362,15 @@ private:
     }
 };
 EwiEditor::EwiEditor(EwiProcessor& p):AudioProcessorEditor(p),surface(std::make_unique<Surface>(p)){
-    addAndMakeVisible(*surface);setResizable(true,true);setResizeLimits(850,617,1695,1230);
+    addAndMakeVisible(*surface);setResizable(true,true);setResizeLimits(565,410,1695,1230);
     if(auto* c=getConstrainer())c->setFixedAspectRatio(double(W)/H);
-    setSize(W,H);
+    double scale=1.;
+    if(auto* display=Desktop::getInstance().getDisplays().getPrimaryDisplay())
+        scale=std::clamp(std::min(double(display->userArea.getWidth())/W,double(display->userArea.getHeight()-100)/H),.5,1.);
+    setSize(int(W*scale),int(H*scale));
 }
 EwiEditor::~EwiEditor()=default;
 void EwiEditor::resized(){
     float scale=std::min(getWidth()/float(W),getHeight()/float(H));
-    surface->setTransform(AffineTransform::scale(scale).translated((getWidth()-W*scale)*.5f,(getHeight()-H*scale)*.5f));
+    surface->setTransform(AffineTransform::scale(scale).translated((getWidth()-W*scale)*.5f,0.f));
 }

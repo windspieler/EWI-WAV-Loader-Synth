@@ -1,6 +1,7 @@
 #pragma once
 #include <JuceHeader.h>
 #include "Engine.h"
+#include "BankFile.h"
 #include <mutex>
 #include <atomic>
 
@@ -42,11 +43,12 @@ public:
     int currentPreset() const { return presetIndex.load(); }
     void selectPreset(int index);
     void stepPreset(int delta);
-    void storePreset(int slot);
-    void renamePreset(juce::String name);
+    juce::String storePreset(int slot);
+    juce::String renamePreset(juce::String name);
     juce::String bankName(int bank) const;
-    void renameBank(int bank,juce::String name);
-    juce::String exportBank(int bank,const juce::File&) const;
+    juce::String renameBank(int bank,juce::String name);
+    juce::String exportBank(int bank,const juce::File&,bool includeWaves=false) const;
+    juce::String refreshUserBanks();
     juce::String importBank(int bank,const juce::File&);
     void undoRandom();
     bool canUndo() const { return undoValid; }
@@ -71,6 +73,10 @@ private:
     std::array<UserPreset,256> presets{};
     std::array<juce::String,8> bankNames{};
     std::atomic<int> presetIndex{0};
+    std::atomic<bool> memoryNeedsMerge{true};
+    ewi::BankFile snapshotBank(int,bool) const;
+    juce::String saveMemoryBank(int);
+    static juce::File memoryFile(int);
     int undoIndex=0;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(EwiProcessor)
 };

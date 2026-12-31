@@ -34,10 +34,16 @@ int main(){
             std::array<float,2048> samples{};for(int j=0;j<2048;j++)samples[j]=waveData[i][j]/32768.f;
             check(Wave::fromSamples(samples.data(),2048).loaded,"embedded wave rejected");
         }
+        bool factoryWaves[21]{};
+        check(factoryCount==32,"32 factory presets expected");
         for(int i=0;i<factoryCount;i++){
+            for(int j=0;j<i;j++)check(std::string(factoryNames[j])!=factoryNames[i],"duplicate factory name");
             auto q=factory(i);check(q[24]==-9&&q[15]==0&&q[50]==0&&q[63]==0&&q[64]==0&&q[55]==0&&q[59]==0,"factory preset must be mono and FX off");for(auto d:parameters)check(q[d.id]>=d.min&&q[d.id]<=d.max,"factory preset out of range");
+            factoryWaves[int(q[1])]=true;factoryWaves[int(q[3])]=true;
             e.prepare(48000);q[14]=0;e.setParameters(q);e.midi(0x90,60,100);check(rms(e,24000)>1e-5,"silent factory preset");
         }
+        for(int i=9;i<=20;i++)check(factoryWaves[i],"factory banks omit a standard wave");
+        check(migrateV4PresetIndex(4)==-1&&migrateV4PresetIndex(5)==4&&migrateV4PresetIndex(15)==32&&migrateV4PresetIndex(270)==287,"0.8 factory index migration");
         for(double sr:{44100.,48000.,96000.}){
             e.prepare(sr);
             auto p=clean();e.setParameters(p);e.midi(0x90,69,100);check(rms(e,2000)<1e-7,"no-breath note audible");
@@ -80,7 +86,7 @@ int main(){
         }
         for(bool n:seen)check(n,"random FX type unreachable");
         check(counts[2]>59000&&counts[2]<63000&&counts[0]>4000&&counts[0]<6000&&saw127&&saw100,"random distribution");
-        check(migratePresetIndex(7)==6&&migratePresetIndex(8)==-1&&migratePresetIndex(20)==15&&migratePresetIndex(51)==46,"legacy preset mapping");
+        check(migratePresetIndex(7)==5&&migratePresetIndex(8)==-1&&migratePresetIndex(20)==32&&migratePresetIndex(51)==63,"legacy preset mapping");
         q=defaults();q[12]=10;migrateLegacyWah(q);check(q[12]==3&&q[63]==7&&q[55]>0,"legacy Wah migration");
         for(double sr:{44100.,48000.,96000.,192000.}){
             for(int type=1;type<=fxCount;type++){
@@ -143,6 +149,8 @@ int main(){
             BankFile a,b;a.name="My Winds";a.entries[31].used=true;a.entries[31].name="Reed \"Solo\"";
             a.entries[31].values[1]=20;a.entries[31].values[24]=-1.5;a.entries[31].values[63]=12;a.entries[31].values[64]=11;a.entries[31].values[61]=127;
             a.waves[0].loaded=true;a.waves[0].name="My waveform";a.waves[0].cycle=cycle;
+            auto shared=encodeCommonBank(a);
+            check(decodeBank(shared,b)&&!b.hasWaveData&&b.entries[31].used&&!b.entries[0].used&&b.name==a.name&&b.entries[31].name==a.entries[31].name&&b.entries[31].values==a.entries[31].values,"shared bank round trip");
             auto serialized=encodeBank(a);
             check(decodeBank(serialized,b),"native bank decode failed");
             check(b.name==a.name&&b.entries[31].name==a.entries[31].name&&b.entries[31].values==a.entries[31].values&&!b.entries[0].used&&b.hasWaveData&&b.waves[0].cycle==cycle&&!b.waves[1].loaded,"native bank round trip");
@@ -153,8 +161,8 @@ int main(){
             std::ostringstream o;o<<"EWI_WAV_LOADER_BANK_V1\n";for(double x:old)o<<x<<'\n';
             check(decodeBank(o.str(),b)&&!b.hasWaveData&&b.name=="Test"&&b.entries[0].used&&b.entries[0].values[1]==20&&b.entries[0].values[24]==-2,"legacy JSFX bank import failed");
         }
-        std::cout<<"PASS: 62 parameters; 15 mono/FX-off factories; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.\n"
-                 <<"PASS: 12 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; independent hall; random pitch/volume invariants; native/legacy bank codec; 100000 randomizations ("<<counts[2]<<" dual, "<<counts[1]<<" single, "<<counts[0]<<" off).\n";
+        std::cout<<"PASS: 62 parameters; 32 mono/FX-off factories; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.\n"
+                 <<"PASS: 12 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; independent hall; random pitch/volume invariants; native/shared bank codec; 100000 randomizations ("<<counts[2]<<" dual, "<<counts[1]<<" single, "<<counts[0]<<" off).\n";
         return 0;
     }catch(const std::exception& ex){std::cerr<<"FAIL: "<<ex.what()<<"\n";return 1;}
 }

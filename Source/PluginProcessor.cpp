@@ -108,41 +108,103 @@ void EwiProcessor::stepPreset(int delta){
     for(int n=0;n<ewi::totalPresets;n++){i=(i+delta+ewi::totalPresets)%ewi::totalPresets;if(i<ewi::factoryCount){selectPreset(i);return;}
         bool used;{const std::lock_guard<std::mutex> lock(presetMutex);used=presets[i-ewi::factoryCount].used;}if(used){selectPreset(i);return;}}
 }
-void EwiProcessor::storePreset(int slot){
-    if(slot<0||slot>=ewi::userPresetCount)return;
+String EwiProcessor::storePreset(int slot){
+    if(slot<0||slot>=ewi::userPresetCount)return "Invalid user slot.";
+    auto warning=refreshUserBanks();if(warning.isNotEmpty())return warning;
     auto name=presetName(currentPreset());
-    const std::lock_guard<std::mutex> lock(presetMutex);auto& p=presets[slot];p.used=true;p.name=name.substring(0,24);
-    for(auto d:ewi::parameters)p.values[d.id]=get(d.id);presetIndex.store(slot+ewi::factoryCount);
+    {const std::lock_guard<std::mutex> lock(presetMutex);auto& p=presets[slot];p.used=true;p.name=name.substring(0,24);
+    for(auto d:ewi::parameters)p.values[d.id]=get(d.id);presetIndex.store(slot+ewi::factoryCount);}
+    return saveMemoryBank(slot/32);
 }
-void EwiProcessor::renamePreset(String name){
-    int i=currentPreset()-ewi::factoryCount;if(i<0||i>=ewi::userPresetCount||name.trim().isEmpty())return;
-    const std::lock_guard<std::mutex> lock(presetMutex);if(presets[i].used)presets[i].name=name.trim().substring(0,24);
+String EwiProcessor::renamePreset(String name){
+    auto warning=refreshUserBanks();if(warning.isNotEmpty())return warning;
+    int i=currentPreset()-ewi::factoryCount;if(i<0||i>=ewi::userPresetCount||name.trim().isEmpty())return {};
+    {const std::lock_guard<std::mutex> lock(presetMutex);if(presets[i].used)presets[i].name=name.trim().substring(0,24);}
+    return saveMemoryBank(i/32);
 }
 String EwiProcessor::bankName(int b) const {
     if(b<0||b>=8)return {};
     const std::lock_guard<std::mutex> lock(presetMutex);
     return bankNames[b].isEmpty()?"User Bank "+String(b+1):bankNames[b];
 }
-void EwiProcessor::renameBank(int b,String name){
-    if(b<0||b>=8)return;
-    const std::lock_guard<std::mutex> lock(presetMutex);bankNames[b]=name.trim().substring(0,24);
-}
-String EwiProcessor::exportBank(int b,const File& file) const{
+String EwiProcessor::renameBank(int b,String name){
     if(b<0||b>=8)return "Invalid bank";
+    auto warning=refreshUserBanks();if(warning.isNotEmpty())return warning;
+    {const std::lock_guard<std::mutex> lock(presetMutex);bankNames[b]=name.trim().substring(0,24);}
+    return saveMemoryBank(b);
+}
+ewi::BankFile EwiProcessor::snapshotBank(int b,bool includeWaves) const{
     ewi::BankFile data;
     {
         const std::lock_guard<std::mutex> lock(presetMutex);
-        data.name=(bankNames[b].isEmpty()?"User Bank "+String(b+1):bankNames[b]).toStdString();
+        data.name=bankNames[b].toStdString();
         for(int i=0;i<32;i++){
             const auto& p=presets[32*b+i];auto& dest=data.entries[i];
             dest.used=p.used;dest.name=p.name.toStdString();dest.values=p.values;
         }
     }
-    {
+    if(includeWaves){
         const std::lock_guard<std::mutex> lock(waveMutex);
         for(int i=0;i<2;i++){auto& w=data.waves[i];w.loaded=storedWaves[i].loaded;w.name=names[i].substring(0,128).toStdString();w.cycle=storedWaves[i].cycle;}
     }
-    auto encoded=ewi::encodeBank(data);
+    return data;
+}
+File EwiProcessor::memoryFile(int b){
+    return File::getSpecialLocation(File::userApplicationDataDirectory)
+      .getChildFile("EWI Instruments").getChildFile("EWI WAV Loader Synth")
+      .getChildFile("User Banks").getChildFile("Bank"+String(b+1)+".ewibank");
+}
+String EwiProcessor::saveMemoryBank(int b){
+    auto file=memoryFile(b);
+    if(file.existsAsFile()){
+        ewi::BankFile existing;
+        if(!ewi::decodeBank(file.loadFileAsString().toStdString(),existing))
+            return "Cannot overwrite invalid memory bank: "+file.getFullPathName();
+    }
+    auto result=file.getParentDirectory().createDirectory();
+    if(result.failed())return result.getErrorMessage();
+    auto encoded=ewi::encodeBank(snapshotBank(b,false));
+    return file.replaceWithText(String::fromUTF8(encoded.data(),int(encoded.size())))?String():String("Could not save user memory: ")+file.getFullPathName();
+}
+String EwiProcessor::refreshUserBanks(){
+    // UI thread only. Disk banks are shared by all instances; old project-only slots
+    // are recovered into free positions when a project or a host preset is opened.
+    const bool merge=memoryNeedsMerge.exchange(false);
+    String warning;
+    for(int b=0;b<8;b++){
+        auto file=memoryFile(b);bool exists=file.existsAsFile(),dirty=false;
+        ewi::BankFile disk;
+        if(exists&&!ewi::decodeBank(file.loadFileAsString().toStdString(),disk)){
+            warning="Invalid memory bank (kept unchanged): "+file.getFullPathName();continue;
+        }
+        {
+            const std::lock_guard<std::mutex> lock(presetMutex);
+            if(exists){
+                if(merge&&disk.name.empty()&&!bankNames[b].isEmpty())dirty=true;
+                else bankNames[b]=String::fromUTF8(disk.name.c_str()).substring(0,24);
+                for(int i=0;i<32;i++){
+                    auto& local=presets[32*b+i];auto& stored=disk.entries[i];
+                    if(merge&&local.used&&!stored.used){dirty=true;continue;}
+                    if(presetIndex.load()==ewi::factoryCount+32*b+i&&(!stored.used||
+                        (local.used&&(local.values!=stored.values||local.name!=String::fromUTF8(stored.name.c_str())))))
+                        presetIndex.store(-1);
+                    local.used=stored.used;local.name=String::fromUTF8(stored.name.c_str()).substring(0,24);local.values=stored.values;
+                }
+            }else{
+                dirty=!bankNames[b].isEmpty();
+                for(int i=0;i<32;i++)dirty=dirty||presets[32*b+i].used;
+            }
+        }
+        if(dirty){auto error=saveMemoryBank(b);if(error.isNotEmpty())warning=error;}
+    }
+    if(warning.isNotEmpty()&&merge)memoryNeedsMerge.store(true);
+    return warning;
+}
+String EwiProcessor::exportBank(int b,const File& file,bool includeWaves) const{
+    if(b<0||b>=8)return "Invalid bank";
+    auto data=snapshotBank(b,includeWaves);
+    if(data.name.empty())data.name=bankName(b).toStdString();
+    auto encoded=includeWaves?ewi::encodeBank(data):ewi::encodeCommonBank(data);
     return file.replaceWithText(String::fromUTF8(encoded.data(),int(encoded.size())))?String():String("Could not save this bank file.");
 }
 String EwiProcessor::importBank(int b,const File& file){
@@ -155,6 +217,7 @@ String EwiProcessor::importBank(int b,const File& file){
         restored[i]=ewi::Wave::fromCycle(data.waves[i].cycle);
         if(!restored[i].loaded)return "Invalid WAV data in bank. Nothing was changed.";
     }
+    auto warning=refreshUserBanks();if(warning.isNotEmpty())return warning;
     auto string=[](const std::string& name){return String::fromUTF8(name.data(),int(name.size()));};
     {
         const std::lock_guard<std::mutex> lock(presetMutex);
@@ -172,7 +235,7 @@ String EwiProcessor::importBank(int b,const File& file){
         for(int i=0;i<2;i++)names[i]=data.waves[i].loaded?string(data.waves[i].name):String();
         changed=true;
     }
-    return {};
+    return saveMemoryBank(b);
 }
 void EwiProcessor::clearWave(int slot){
     if(slot<0||slot>=2)return;
@@ -193,7 +256,7 @@ double EwiProcessor::preview(int type,double t)const{
     }
 }
 void EwiProcessor::getStateInformation(MemoryBlock& dest){
-    auto tree=state.copyState();tree.setProperty("ewiSchema",4,nullptr);ValueTree waves("USER_WAVES");
+    auto tree=state.copyState();tree.setProperty("ewiSchema",5,nullptr);ValueTree waves("USER_WAVES");
     {const std::lock_guard<std::mutex> lock(waveMutex);
         for(int i=0;i<2;i++)if(storedWaves[i].loaded){
             ValueTree t("WAVE");t.setProperty("slot",i,nullptr);t.setProperty("name",names[i],nullptr);
@@ -241,7 +304,7 @@ void EwiProcessor::setStateInformation(const void* data,int bytes){
                 migrateFx(dest.values);
                 if(dest.values[63]==dest.values[64])dest.values[64]=0;
             }
-            int i=int(bank.getProperty("current",0));if(legacy)i=ewi::migratePresetIndex(i);
+            int i=int(bank.getProperty("current",0));if(legacy)i=ewi::migratePresetIndex(i);else if(schema<5)i=ewi::migrateV4PresetIndex(i);
             if(i>=-1&&i<ewi::totalPresets&&(i<ewi::factoryCount||presets[i-ewi::factoryCount].used))presetIndex.store(i);
             tree.removeChild(bank,nullptr);
         }}
@@ -263,8 +326,9 @@ void EwiProcessor::setStateInformation(const void* data,int bytes){
             if(!child.isValid()){child=ValueTree("PARAM");child.setProperty("id",id(d.id),nullptr);tree.appendChild(child,nullptr);}
             child.setProperty("value",values[d.id],nullptr);
         }
-        tree.setProperty("ewiSchema",4,nullptr);
+        tree.setProperty("ewiSchema",5,nullptr);
         state.replaceState(tree);
+        memoryNeedsMerge.store(true);
         {const std::lock_guard<std::mutex> lock(waveMutex);storedWaves=std::move(w);names=std::move(n);changed=true;}
     }
 }

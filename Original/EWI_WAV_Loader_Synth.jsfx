@@ -1,6 +1,6 @@
 desc:EWI_WAV_Loader_Synth
-// Version 0.8.1 - Synth for wind controllers (e.g. EWI), mono or poly.
-// Presets: 15 factory presets, 256 user slots (STORE / NAME), RANDOMIZE with UNDO.
+// Version 0.9.0 - Synth for wind controllers (e.g. EWI), mono or poly.
+// Presets: 32 factory presets, 256 user slots (STORE / NAME), RANDOMIZE with UNDO.
 // Clean deep notes with user waves (cubic table reading, limited harmonics),
 // analog drift and filter key follow, 10 filter types incl. comb and formant.
 // Breath (CC2 / CC11 / aftertouch) controls volume + filter, bite (CC) controls vibrato.
@@ -32,7 +32,7 @@ out_pin:Left
 out_pin:Right
 options:no_meter
 options:maxmem=1800000
-options:gmem=EWI_WAV_Loader_BankIO_v1
+options:gmem=EWI_WAV_Loader_BankIO_v2
 
 slider1:0<0,20,1{Saw,Pulse,Triangle,Sine,Supersaw,Organ,Noise,User 1,User 2,Accordion,Brass,Buzz,Flute,Hollow,Metallic,Oboe,Reed,Sax,SoftSquare,VoiceAh,Vowel}>-Osc 1 Waveform
 slider2:50<5,95,1>-Pulse Width (%)
@@ -261,12 +261,13 @@ meter_decay = exp(log(0.001) / (0.4 * srate));
 drag_k = -1; last_k = -1; last_t = -10;
 dim = 0;
 undo_buf = 4000; undo_ok = 0;          // values saved before RANDOMIZE, for UNDO
-ubase = 30000; FACTORY_COUNT = 15; USLOTS = 256; US = 96;    // 24 name characters, 64 slider positions
-bankbase=55000;
+ubase = 30000; FACTORY_COUNT = 32; USLOTS = 256; US = 96;    // 24 name characters, 64 slider positions
+bankbase=55000; lib_seen=55300;
 preset_mem_ready!=1 ? (
   cur_idx=0; user_cur=-1; name_edit=0; bank_edit=-1;
   memset(bankbase,0,200); strcpy(#cur_name,"Init");
   ui_=0; loop(USLOTS,ubase[ui_*US]=-1;ui_+=1;);
+  lib_attached=0;
   preset_mem_ready=1;
 );
 
@@ -1401,7 +1402,7 @@ file_avail(0) < 0 ? (
   ser_n = USLOTS;
   while (ser_n > 0 && ubase[(ser_n - 1) * US] < 0) ( ser_n -= 1; );
 ) : (
-  ser_v = ser_n = 0;
+  ser_v = ser_n = 0; lib_attached=0;
   memset(bankbase,0,200);
   ser_i = 0; loop(USLOTS, ubase[ser_i * US] = -1; ser_i += 1; );
 );
@@ -1424,7 +1425,7 @@ ser_v == 1 ? (
 ) : file_mem(0, ubase, ser_n * US);
 ser_v >= 3 ? file_mem(0,bankbase,200);
 
-@gfx 1040 718
+@gfx 960 662
 
 // All layout coordinates are in "design units" (1130 x 780) and scaled by z.
 
@@ -1614,53 +1615,136 @@ function pskip(k) ( k == 14 || k == 15 || k == 22 || k == 33 || k == 53 || k == 
 function fname(p, str)
 (
   strcpy(str,
-    p == 0 ? "Init" : p == 1 ? "Classic Lead" : p == 2 ? "Sync Lead" : p == 3 ? "Soft Flute" : p == 4 ? "Breathy Flute" :
-    p == 5 ? "Vowel Sweep" : p == 6 ? "Comb Sweep" : p == 7 ? "Fat Brass" : p == 8 ? "Reed Solo" : p == 9 ? "Clarinet" :
-    p == 10 ? "Oboe Nasal" : p == 11 ? "Sub Bass" : p == 12 ? "Synth Bass" : p == 13 ? "Pluck Lead" : "Morph Dream");
+    p == 0 ? "Init" :
+    p == 1 ? "Classic Lead" :
+    p == 2 ? "Sync Lead" :
+    p == 3 ? "Soft Flute" :
+    p == 4 ? "Vowel Sweep" :
+    p == 5 ? "Comb Sweep" :
+    p == 6 ? "Fat Brass" :
+    p == 7 ? "Reed Solo" :
+    p == 8 ? "Clarinet" :
+    p == 9 ? "Oboe Nasal" :
+    p == 10 ? "Sub Bass" :
+    p == 11 ? "Synth Bass" :
+    p == 12 ? "Pluck Lead" :
+    p == 13 ? "Morph Dream" :
+    p == 14 ? "Accordion Musette" :
+    p == 15 ? "Velvet Brass" :
+    p == 16 ? "Round Horn" :
+    p == 17 ? "Electric Buzz" :
+    p == 18 ? "Hollow Pipe" :
+    p == 19 ? "Metallic Edge" :
+    p == 20 ? "Wooden Oboe" :
+    p == 21 ? "Soft Reed" :
+    p == 22 ? "Warm Sax" :
+    p == 23 ? "Soft Square Lead" :
+    p == 24 ? "Human Voice" :
+    p == 25 ? "Talking Vowels" :
+    p == 26 ? "Glass Harmonics" :
+    p == 27 ? "Dark Baritone" :
+    p == 28 ? "Resonant Buzz" :
+    p == 29 ? "Vintage Strings" :
+    p == 30 ? "Plucked Mallet" :
+    "Chamber Organ");
 );
 
 function apply_factory(p) local(k)
 (
   k = 1;
   loop(64, (pmx[k] != pmn[k] && !pskip(k)) ? setp(k, pdf[k]); k += 1; );
-  (p == 1) ? (        // Classic Lead
+  (p == 1) ? ( // Classic Lead
     setp(4, 7); setp(7, 30); setp(41, 20); setp(36, 2.5); setp(38, 350); setp(39, 25); setp(13, 2.5); setp(19, 60);
-  ) : (p == 2) ? (    // Sync Lead
+  ) :
+  (p == 2) ? ( // Sync Lead
     setp(42, 1); setp(43, 14); setp(6, 5); setp(5, 100); setp(10, 1800); setp(11, 25); setp(41, 15); setp(36, 1.5); setp(13, 1.5); setp(7, 0);
-  ) : (p == 3) ? (    // Soft Flute
-    setp(1, 3); setp(3, 2); setp(5, 20); setp(7, 0); setp(25, 10); setp(12, 3); setp(10, 3500); setp(11, 10); setp(13, 1.2);
-    setp(36, 0); setp(41, 0); setp(26, 25); setp(17, 25); setp(18, 160); setp(20, 25); setp(23, 0);
-  ) : (p == 4) ? (    // Breathy Flute
-    setp(1, 2); setp(3, 3); setp(5, 15); setp(7, 0); setp(25, 22); setp(31, 25); setp(12, 3); setp(10, 2800); setp(11, 8); setp(13, 1.5);
-    setp(36, 0); setp(41, 0); setp(26, 30); setp(17, 30); setp(18, 200); setp(20, 20); setp(23, 0);
-  ) : (p == 5) ? (    // Vowel Sweep
+  ) :
+  (p == 3) ? ( // Soft Flute
+    setp(1, 3); setp(3, 2); setp(5, 20); setp(7, 0); setp(25, 10); setp(12, 3); setp(10, 3500); setp(11, 10); setp(13, 1.2); setp(36, 0); setp(41, 0); setp(26, 25); setp(17, 25); setp(18, 160); setp(20, 25); setp(23, 0);
+  ) :
+  (p == 4) ? ( // Vowel Sweep
     setp(3, 4); setp(12, 9); setp(49, 3); setp(11, 55); setp(5, 40); setp(7, 20); setp(13, 0); setp(36, 0); setp(41, 15);
-  ) : (p == 6) ? (    // Comb Sweep
+  ) :
+  (p == 5) ? ( // Comb Sweep
     setp(5, 40); setp(12, 8); setp(10, 400); setp(11, 70); setp(13, 1.5); setp(36, 0); setp(41, 10);
-  ) : (p == 7) ? (   // Fat Brass
-    setp(1, 4); setp(4, 12); setp(5, 60); setp(7, 20); setp(10, 500); setp(13, 3); setp(36, 3); setp(37, 20); setp(38, 400);
-    setp(39, 60); setp(26, 70); setp(41, 20);
-  ) : (p == 8) ? (   // Reed Solo
-    setp(1, 5); setp(3, 2); setp(44, 1); setp(46, 70); setp(12, 1); setp(10, 1500); setp(11, 25); setp(13, 1.5); setp(36, 1);
-    setp(41, 10); setp(26, 55); setp(17, 8);
-  ) : (p == 9) ? (   // Clarinet
-    setp(1, 1); setp(2, 30); setp(3, 2); setp(5, 35); setp(7, 10); setp(12, 3); setp(10, 2500); setp(11, 15); setp(13, 1.5);
-    setp(36, 0.5); setp(41, 5); setp(26, 45); setp(17, 10);
-  ) : (p == 10) ? (   // Oboe Nasal
-    setp(1, 1); setp(2, 20); setp(5, 40); setp(7, 0); setp(12, 2); setp(10, 1500); setp(11, 45); setp(13, 2); setp(36, 1.5);
-    setp(37, 5); setp(38, 250); setp(39, 35); setp(26, 50); setp(41, 10);
-  ) : (p == 11) ? (   // Sub Bass
-    setp(1, 3); setp(6, -12); setp(5, 60); setp(7, 60); setp(9, -1); setp(10, 300); setp(11, 30); setp(13, 1); setp(36, 1.5);
-    setp(41, 15); setp(52, 20); setp(17, 2);
-  ) : (p == 12) ? (   // Synth Bass
-    setp(3, 1); setp(2, 40); setp(6, -12); setp(5, 60); setp(7, 40); setp(10, 500); setp(11, 40); setp(13, 1); setp(36, 3);
-    setp(38, 200); setp(39, 10); setp(41, 25); setp(9, -1); setp(17, 2); setp(18, 100); setp(52, 25);
-  ) : (p == 13) ? (   // Pluck Lead
-    setp(17, 1); setp(18, 90); setp(36, 4); setp(37, 1); setp(38, 150); setp(39, 0); setp(40, 100); setp(10, 700); setp(11, 35);
-    setp(26, 80); setp(28, 50); setp(41, 15); setp(13, 1);
-  ) : (p == 14) ? (   // Morph Dream
-    setp(1, 3); setp(3, 4); setp(44, 1); setp(46, 80); setp(47, 20); setp(12, 1); setp(10, 1200); setp(11, 20); setp(13, 1);
-    setp(36, 1); setp(17, 15); setp(18, 300); setp(41, 10); setp(7, 10);
+  ) :
+  (p == 6) ? ( // Fat Brass
+    setp(1, 4); setp(4, 12); setp(5, 60); setp(7, 20); setp(10, 500); setp(13, 3); setp(36, 3); setp(37, 20); setp(38, 400); setp(39, 60); setp(26, 70); setp(41, 20);
+  ) :
+  (p == 7) ? ( // Reed Solo
+    setp(1, 5); setp(3, 2); setp(44, 1); setp(46, 70); setp(12, 1); setp(10, 1500); setp(11, 25); setp(13, 1.5); setp(36, 1); setp(41, 10); setp(26, 55); setp(17, 8);
+  ) :
+  (p == 8) ? ( // Clarinet
+    setp(1, 1); setp(2, 30); setp(3, 2); setp(5, 35); setp(7, 10); setp(12, 3); setp(10, 2500); setp(11, 15); setp(13, 1.5); setp(36, 0.5); setp(41, 5); setp(26, 45); setp(17, 10);
+  ) :
+  (p == 9) ? ( // Oboe Nasal
+    setp(1, 1); setp(2, 20); setp(5, 40); setp(7, 0); setp(12, 2); setp(10, 1500); setp(11, 45); setp(13, 2); setp(36, 1.5); setp(37, 5); setp(38, 250); setp(39, 35); setp(26, 50); setp(41, 10);
+  ) :
+  (p == 10) ? ( // Sub Bass
+    setp(1, 3); setp(6, -12); setp(5, 60); setp(7, 60); setp(9, -1); setp(10, 300); setp(11, 30); setp(13, 1); setp(36, 1.5); setp(41, 15); setp(52, 20); setp(17, 2);
+  ) :
+  (p == 11) ? ( // Synth Bass
+    setp(3, 1); setp(2, 40); setp(6, -12); setp(5, 60); setp(7, 40); setp(10, 500); setp(11, 40); setp(13, 1); setp(36, 3); setp(38, 200); setp(39, 10); setp(41, 25); setp(9, -1); setp(17, 2); setp(18, 100); setp(52, 25);
+  ) :
+  (p == 12) ? ( // Pluck Lead
+    setp(17, 1); setp(18, 90); setp(36, 4); setp(37, 1); setp(38, 150); setp(39, 0); setp(40, 100); setp(10, 700); setp(11, 35); setp(26, 80); setp(28, 50); setp(41, 15); setp(13, 1);
+  ) :
+  (p == 13) ? ( // Morph Dream
+    setp(1, 3); setp(3, 4); setp(44, 1); setp(46, 80); setp(47, 20); setp(12, 1); setp(10, 1200); setp(11, 20); setp(13, 1); setp(36, 1); setp(17, 15); setp(18, 300); setp(41, 10); setp(7, 10);
+  ) :
+  (p == 14) ? ( // Accordion Musette
+    setp(1, 9); setp(3, 9); setp(4, 11); setp(5, 52); setp(7, 0); setp(12, 3); setp(10, 2400); setp(11, 8); setp(13, 1.6); setp(36, 0.7); setp(17, 12); setp(18, 170); setp(41, 8); setp(26, 28); setp(51, 3);
+  ) :
+  (p == 15) ? ( // Velvet Brass
+    setp(1, 10); setp(3, 18); setp(5, 25); setp(7, 0); setp(12, 1); setp(10, 620); setp(11, 22); setp(13, 3); setp(36, 1.7); setp(37, 35); setp(38, 240); setp(39, 45); setp(41, 13); setp(17, 9); setp(26, 54); setp(24, -9);
+  ) :
+  (p == 16) ? ( // Round Horn
+    setp(1, 10); setp(3, 12); setp(5, 28); setp(7, 12); setp(12, 0); setp(10, 460); setp(11, 12); setp(13, 2.2); setp(36, 0.9); setp(37, 70); setp(17, 45); setp(18, 280); setp(26, 18); setp(41, 5);
+  ) :
+  (p == 17) ? ( // Electric Buzz
+    setp(1, 11); setp(3, 0); setp(5, 35); setp(4, 6); setp(7, 0); setp(12, 2); setp(10, 1100); setp(11, 35); setp(13, 2.5); setp(36, 1.3); setp(41, 25); setp(26, 62); setp(19, 30);
+  ) :
+  (p == 18) ? ( // Hollow Pipe
+    setp(1, 13); setp(3, 3); setp(5, 22); setp(7, 0); setp(12, 3); setp(10, 2700); setp(11, 15); setp(13, 0.8); setp(36, 0); setp(25, 6); setp(17, 16); setp(18, 190); setp(26, 20); setp(41, 0); setp(20, 14);
+  ) :
+  (p == 19) ? ( // Metallic Edge
+    setp(1, 14); setp(3, 18); setp(5, 33); setp(7, 0); setp(12, 4); setp(10, 1550); setp(11, 26); setp(13, 0.9); setp(36, 0.7); setp(37, 4); setp(39, 20); setp(41, 8); setp(26, 50); setp(17, 4);
+  ) :
+  (p == 20) ? ( // Wooden Oboe
+    setp(1, 15); setp(3, 16); setp(5, 30); setp(7, 0); setp(12, 3); setp(10, 1700); setp(11, 25); setp(13, 1.3); setp(36, 0.4); setp(41, 8); setp(26, 55); setp(28, 50); setp(17, 5); setp(52, 50);
+  ) :
+  (p == 21) ? ( // Soft Reed
+    setp(1, 16); setp(3, 13); setp(5, 35); setp(7, 0); setp(12, 1); setp(10, 1450); setp(11, 18); setp(13, 1.6); setp(36, 0.6); setp(41, 6); setp(26, 31); setp(17, 11); setp(18, 160); setp(20, 18);
+  ) :
+  (p == 22) ? ( // Warm Sax
+    setp(1, 17); setp(3, 10); setp(5, 22); setp(7, 0); setp(12, 2); setp(10, 950); setp(11, 23); setp(13, 2); setp(36, 1.4); setp(25, 5); setp(41, 22); setp(26, 62); setp(28, 65); setp(17, 8); setp(18, 140);
+  ) :
+  (p == 23) ? ( // Soft Square Lead
+    setp(1, 18); setp(3, 2); setp(5, 35); setp(7, 15); setp(12, 0); setp(10, 1100); setp(11, 18); setp(13, 1.8); setp(36, 1); setp(41, 8); setp(26, 44); setp(17, 8); setp(19, 48);
+  ) :
+  (p == 24) ? ( // Human Voice
+    setp(1, 19); setp(3, 3); setp(5, 15); setp(7, 0); setp(12, 3); setp(10, 3000); setp(11, 10); setp(13, 0.7); setp(36, 0); setp(41, 0); setp(17, 42); setp(18, 380); setp(26, 12); setp(25, 3); setp(20, 28);
+  ) :
+  (p == 25) ? ( // Talking Vowels
+    setp(1, 20); setp(3, 19); setp(44, 1); setp(45, 12); setp(46, 75); setp(47, 10); setp(7, 0); setp(12, 9); setp(10, 670); setp(11, 32); setp(13, 0.35); setp(48, 0.8); setp(49, 2.4); setp(36, 0.1); setp(41, 4); setp(26, 25); setp(17, 18);
+  ) :
+  (p == 26) ? ( // Glass Harmonics
+    setp(1, 12); setp(3, 14); setp(44, 1); setp(45, 5); setp(46, 58); setp(47, 20); setp(7, 0); setp(12, 4); setp(10, 1550); setp(11, 38); setp(13, 0.45); setp(36, 0.2); setp(41, 0); setp(17, 33); setp(18, 420); setp(26, 15); setp(25, 2);
+  ) :
+  (p == 27) ? ( // Dark Baritone
+    setp(1, 17); setp(3, 16); setp(5, 45); setp(7, 22); setp(9, -1); setp(12, 0); setp(10, 530); setp(11, 28); setp(13, 2.1); setp(36, 1); setp(41, 16); setp(26, 46); setp(17, 14); setp(18, 180);
+  ) :
+  (p == 28) ? ( // Resonant Buzz
+    setp(1, 11); setp(3, 13); setp(5, 32); setp(7, 0); setp(12, 8); setp(10, 470); setp(11, 60); setp(13, 0.8); setp(36, 0.3); setp(41, 8); setp(26, 25); setp(18, 220); setp(52, 75);
+  ) :
+  (p == 29) ? ( // Vintage Strings
+    setp(1, 18); setp(3, 9); setp(4, 12); setp(5, 55); setp(7, 0); setp(12, 1); setp(10, 950); setp(11, 8); setp(13, 1.8); setp(36, 0.1); setp(41, 5); setp(26, 0); setp(17, 90); setp(18, 480); setp(51, 7); setp(20, 18);
+  ) :
+  (p == 30) ? ( // Plucked Mallet
+    setp(1, 14); setp(3, 2); setp(5, 42); setp(7, 0); setp(12, 3); setp(10, 750); setp(11, 24); setp(13, 1.2); setp(36, 3.5); setp(37, 1); setp(38, 95); setp(39, 0); setp(40, 75); setp(26, 65); setp(28, 35); setp(17, 2); setp(18, 95); setp(41, 4);
+  ) :
+  (p == 31) ? ( // Chamber Organ
+    setp(1, 5); setp(3, 19); setp(5, 42); setp(7, 0); setp(12, 3); setp(10, 2500); setp(11, 5); setp(13, 0.8); setp(36, 0); setp(41, 0); setp(26, 0); setp(17, 12); setp(18, 150); setp(20, 12); setp(25, 0);
   );
 );
 
@@ -1675,6 +1759,43 @@ function user_name(slot, str) local(a, n, j)
   str;
 );
 
+// Session-wide bank memory; optional ReaScript mirrors it to disk.
+function memory_publish(b) local(a,base,i) (
+  base=4000+b*3097;
+  a=bankbase+b*25;i=0;loop(25,gmem[base+i]=a[i];i+=1;);
+  a=ubase+b*32*US;i=0;loop(32*US,gmem[base+25+i]=a[i];i+=1;);
+  gmem[3200+b]+=1;lib_seen[b]=gmem[3200+b];
+);
+function memory_sync() local(b,rev,a,base,i,j,dirty,slot) (
+  b=0;
+  loop(8,
+    base=4000+b*3097;rev=gmem[3200+b];
+    rev>0 ? (
+      (!lib_attached || rev!=lib_seen[b]) ? (
+        dirty=0;
+        a=bankbase+b*25;
+        (!lib_attached && a[0]>0 && gmem[base]==0) ? dirty=1 :
+          (i=0;loop(25,a[i]=gmem[base+i];i+=1;););
+        slot=0;
+        loop(32,
+          a=ubase+(b*32+slot)*US;j=base+25+slot*US;
+          (!lib_attached && a[0]>=0 && gmem[j]<0) ? dirty=1 :
+            (i=0;loop(US,a[i]=gmem[j+i];i+=1;););
+          slot+=1;
+        );
+        lib_seen[b]=rev;
+        dirty ? memory_publish(b);
+      );
+    ) : (
+      a=bankbase+b*25;dirty=a[0]>0;slot=0;
+      loop(32,ubase[(b*32+slot)*US]>=0 ? dirty=1;slot+=1;);
+      dirty ? memory_publish(b);
+    );
+    b+=1;
+  );
+  lib_attached=1;
+);
+
 function user_store(slot, name) local(a, n, k)
 (
   a = ubase + slot * US;
@@ -1682,6 +1803,7 @@ function user_store(slot, name) local(a, n, k)
   a[0] = n;
   k = 0; loop(n, a[1 + k] = str_getchar(name, k); k += 1; );
   k = 1; loop(64, a[25 + k] = slider(k); k += 1; );
+  memory_publish(floor(slot/32));
 );
 
 function user_apply(slot) local(a, k)
@@ -1705,6 +1827,7 @@ function user_rename(slot, str) local(a, n, k)
   a[0] = n;
   k = 0; loop(n, a[1 + k] = str_getchar(str, k); k += 1; );
   strcpy(#cur_name, str);
+  memory_publish(floor(slot/32));
 );
 
 function load_idx(idx) local(slot)
@@ -1737,6 +1860,7 @@ function bank_name(b,str) local(a,j,n)(
 function bank_save(b,str) local(a,j,n)(
   a=bankbase+b*25;n=min(24,strlen(str));a[0]=n;j=0;
   loop(n,a[j+1]=str_getchar(str,j);j+=1;);
+  memory_publish(b);
 );
 function commit_name() (
   bank_edit>=0 ? bank_save(bank_edit,#ned) : (strlen(#ned)>0 && user_cur>=0 ? user_rename(user_cur,#ned););
@@ -1827,6 +1951,7 @@ function bank_io_poll() local(i,a,b) (
       user_cur>=b*32 && user_cur<(b+1)*32 ? (
         user_cur=-1;name_edit=0;strcpy(#cur_name,"(current sound)");
       );
+      memory_publish(b);
       gmem[2]=4; bio_token=0;
     );
   );
@@ -1898,6 +2023,8 @@ function preset_bar() local(hov, tw, th)
   btn(748, 50, 80, 28, "UNDO", undo_ok) ? undo_params();
   gfx_setfont(4); gfx_set(0.20, 0.22, 0.26, 1);
   btn(846,50,115,28,"BANKS",!name_edit) ? bank_menu();
+  gfx_setfont(4);gfx_set(0.20,0.22,0.26,1);
+  Txt(gmem[0]!=728031 ? "Session memory" : gmem[3220]!=0 ? "Memory error" : "Auto memory",969,70);
 );
 
 function filter_hint(t, str)
@@ -2200,9 +2327,9 @@ function fx_label(typ,str)
 );
 
 // ---------- scale + mouse ----------
-z = max(0.4, min(gfx_w / 1130, gfx_h / 780));
+z = max(0.01, min(gfx_w / 1130, gfx_h / 780));
 ox = floor((gfx_w - 1130 * z) * 0.5);
-oy = floor((gfx_h - 780 * z) * 0.5);
+oy = 0;
 mx = (mouse_x - ox) / z;
 my = (mouse_y - oy) / z;
 
@@ -2218,6 +2345,7 @@ mouse_click = mouse_down && !mouse_prev;
   last_z = z;
 );
 
+memory_sync();
 name_keys();
 bank_io_poll();
 
@@ -2372,7 +2500,7 @@ knob(1065, 660, 60, #fxlabel, "", 0); dim=0;
 gfx_setfont(4); gfx_set(0.06, 0.07, 0.10, 1);
 Txt("12 standard WAVs built in. Extra user WAVs: <REAPER resource path>/Data/EWI_Waves/ (reload to refresh).", 12, 745);
 gfx_set(0.20, 0.22, 0.26, 1);
-Txt("Bank import/export: start EWI_Bank_IO.lua in REAPER Actions, then use BANKS.", 12, 760);
+Txt("BANKS: run EWI_Bank_IO.lua once per REAPER session for disk memory and bank transfer.", 12, 760);
 
 mouse_prev = mouse_down;
 mouse_wheel = 0;
