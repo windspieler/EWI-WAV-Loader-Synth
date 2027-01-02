@@ -91,34 +91,36 @@ void EwiProcessor::loadBuiltIn(int slot,int index){
 String EwiProcessor::presetName(int i) const {
     if(i<0)return "(random)";
     if(i<ewi::factoryCount)return ewi::factoryNames[i];
+    if(i<ewi::fixedPresetCount)return ewi::meisterNames[i-ewi::factoryCount];
     if(i>=ewi::totalPresets)return {};
     const std::lock_guard<std::mutex> lock(presetMutex);
-    return presets[i-ewi::factoryCount].used?presets[i-ewi::factoryCount].name:String("(empty)");
+    return presets[i-ewi::fixedPresetCount].used?presets[i-ewi::fixedPresetCount].name:String("(empty)");
 }
 void EwiProcessor::selectPreset(int i){
     if(i<0||i>=ewi::totalPresets)return;
     ewi::Values v{};
     if(i<ewi::factoryCount)v=ewi::factory(i);
-    else {const std::lock_guard<std::mutex> lock(presetMutex);if(!presets[i-ewi::factoryCount].used)return;v=presets[i-ewi::factoryCount].values;}
+    else if(i<ewi::fixedPresetCount)v=ewi::meisterValues[i-ewi::factoryCount];
+    else {const std::lock_guard<std::mutex> lock(presetMutex);if(!presets[i-ewi::fixedPresetCount].used)return;v=presets[i-ewi::fixedPresetCount].values;}
     for(auto d:ewi::parameters)if(!(i<ewi::factoryCount?ewi::factorySkip(d.id):ewi::presetSkip(d.id)))set(d.id,v[d.id]);
     presetIndex.store(i);
 }
 void EwiProcessor::stepPreset(int delta){
     int i=std::max(0,currentPreset());
-    for(int n=0;n<ewi::totalPresets;n++){i=(i+delta+ewi::totalPresets)%ewi::totalPresets;if(i<ewi::factoryCount){selectPreset(i);return;}
-        bool used;{const std::lock_guard<std::mutex> lock(presetMutex);used=presets[i-ewi::factoryCount].used;}if(used){selectPreset(i);return;}}
+    for(int n=0;n<ewi::totalPresets;n++){i=(i+delta+ewi::totalPresets)%ewi::totalPresets;if(i<ewi::fixedPresetCount){selectPreset(i);return;}
+        bool used;{const std::lock_guard<std::mutex> lock(presetMutex);used=presets[i-ewi::fixedPresetCount].used;}if(used){selectPreset(i);return;}}
 }
 String EwiProcessor::storePreset(int slot){
     if(slot<0||slot>=ewi::userPresetCount)return "Invalid user slot.";
     auto warning=refreshUserBanks();if(warning.isNotEmpty())return warning;
     auto name=presetName(currentPreset());
     {const std::lock_guard<std::mutex> lock(presetMutex);auto& p=presets[slot];p.used=true;p.name=name.substring(0,24);
-    for(auto d:ewi::parameters)p.values[d.id]=get(d.id);presetIndex.store(slot+ewi::factoryCount);}
+    for(auto d:ewi::parameters)p.values[d.id]=get(d.id);presetIndex.store(slot+ewi::fixedPresetCount);}
     return saveMemoryBank(slot/32);
 }
 String EwiProcessor::renamePreset(String name){
     auto warning=refreshUserBanks();if(warning.isNotEmpty())return warning;
-    int i=currentPreset()-ewi::factoryCount;if(i<0||i>=ewi::userPresetCount||name.trim().isEmpty())return {};
+    int i=currentPreset()-ewi::fixedPresetCount;if(i<0||i>=ewi::userPresetCount||name.trim().isEmpty())return {};
     {const std::lock_guard<std::mutex> lock(presetMutex);if(presets[i].used)presets[i].name=name.trim().substring(0,24);}
     return saveMemoryBank(i/32);
 }
@@ -185,7 +187,7 @@ String EwiProcessor::refreshUserBanks(){
                 for(int i=0;i<32;i++){
                     auto& local=presets[32*b+i];auto& stored=disk.entries[i];
                     if(merge&&local.used&&!stored.used){dirty=true;continue;}
-                    if(presetIndex.load()==ewi::factoryCount+32*b+i&&(!stored.used||
+                    if(presetIndex.load()==ewi::fixedPresetCount+32*b+i&&(!stored.used||
                         (local.used&&(local.values!=stored.values||local.name!=String::fromUTF8(stored.name.c_str())))))
                         presetIndex.store(-1);
                     local.used=stored.used;local.name=String::fromUTF8(stored.name.c_str()).substring(0,24);local.values=stored.values;
@@ -226,7 +228,7 @@ String EwiProcessor::importBank(int b,const File& file){
             auto& p=presets[32*b+i];const auto& source=data.entries[i];
             p.used=source.used;p.name=string(source.name).substring(0,24);p.values=source.values;
         }
-        int cur=currentPreset()-ewi::factoryCount;if(cur>=b*32&&cur<(b+1)*32)presetIndex.store(-1);
+        int cur=currentPreset()-ewi::fixedPresetCount;if(cur>=b*32&&cur<(b+1)*32)presetIndex.store(-1);
         undoValid=false;
     }
     if(data.hasWaveData){
@@ -256,7 +258,7 @@ double EwiProcessor::preview(int type,double t)const{
     }
 }
 void EwiProcessor::getStateInformation(MemoryBlock& dest){
-    auto tree=state.copyState();tree.setProperty("ewiSchema",5,nullptr);ValueTree waves("USER_WAVES");
+    auto tree=state.copyState();tree.setProperty("ewiSchema",6,nullptr);ValueTree waves("USER_WAVES");
     {const std::lock_guard<std::mutex> lock(waveMutex);
         for(int i=0;i<2;i++)if(storedWaves[i].loaded){
             ValueTree t("WAVE");t.setProperty("slot",i,nullptr);t.setProperty("name",names[i],nullptr);
@@ -304,8 +306,8 @@ void EwiProcessor::setStateInformation(const void* data,int bytes){
                 migrateFx(dest.values);
                 if(dest.values[63]==dest.values[64])dest.values[64]=0;
             }
-            int i=int(bank.getProperty("current",0));if(legacy)i=ewi::migratePresetIndex(i);else if(schema<5)i=ewi::migrateV4PresetIndex(i);
-            if(i>=-1&&i<ewi::totalPresets&&(i<ewi::factoryCount||presets[i-ewi::factoryCount].used))presetIndex.store(i);
+            int i=int(bank.getProperty("current",0));if(legacy)i=ewi::migratePresetIndex(i);else if(schema<5)i=ewi::migrateV4PresetIndex(i);else if(schema==5)i=ewi::migrateV5PresetIndex(i);
+            if(i>=-1&&i<ewi::totalPresets&&(i<ewi::fixedPresetCount||presets[i-ewi::fixedPresetCount].used))presetIndex.store(i);
             tree.removeChild(bank,nullptr);
         }}
         // APVTS stores denormalised values in PARAM children; initialise missing parameters
@@ -326,7 +328,7 @@ void EwiProcessor::setStateInformation(const void* data,int bytes){
             if(!child.isValid()){child=ValueTree("PARAM");child.setProperty("id",id(d.id),nullptr);tree.appendChild(child,nullptr);}
             child.setProperty("value",values[d.id],nullptr);
         }
-        tree.setProperty("ewiSchema",5,nullptr);
+        tree.setProperty("ewiSchema",6,nullptr);
         state.replaceState(tree);
         memoryNeedsMerge.store(true);
         {const std::lock_guard<std::mutex> lock(waveMutex);storedWaves=std::move(w);names=std::move(n);changed=true;}

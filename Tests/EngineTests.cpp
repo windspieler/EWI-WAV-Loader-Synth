@@ -3,6 +3,7 @@
 #include "BuiltInWaves.h"
 #include "BankFile.h"
 #include <iostream>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <random>
@@ -20,7 +21,7 @@ double frequency(Engine& e,int count,double sr){
     for(int i=1;i<count;i++){auto next=e.sample();if(prev<=0&&next>0)crossings++;prev=next;}
     return crossings*sr/count;
 }
-int main(){
+int main(int argc,char** argv){
     try{
         check(parameterCount==62,"parameter count");
         Cycle cycle{};for(int i=0;i<N;i++)cycle[i]=float(.5*std::sin(2*pi*i/N)+.15*std::sin(2*pi*7*i/N)+.1);
@@ -43,7 +44,34 @@ int main(){
             e.prepare(48000);q[14]=0;e.setParameters(q);e.midi(0x90,60,100);check(rms(e,24000)>1e-5,"silent factory preset");
         }
         for(int i=9;i<=20;i++)check(factoryWaves[i],"factory banks omit a standard wave");
-        check(migrateV4PresetIndex(4)==-1&&migrateV4PresetIndex(5)==4&&migrateV4PresetIndex(15)==32&&migrateV4PresetIndex(270)==287,"0.8 factory index migration");
+        check(migrateV4PresetIndex(4)==-1&&migrateV4PresetIndex(5)==4&&migrateV4PresetIndex(15)==64&&migrateV4PresetIndex(270)==319,"0.8 factory index migration");
+        check(meisterCount==32&&fixedPresetCount==64&&totalPresets==320,"32+32+256 bank structure");
+        check(migrateV5PresetIndex(-1)==-1&&migrateV5PresetIndex(0)==0&&migrateV5PresetIndex(31)==31,"v0.9.0 factory selection migration");
+        for(int i=0;i<256;i++)check(migrateV5PresetIndex(32+i)==64+i,"v0.9.0 user slot migration");
+        // Compare actual supplied bank file with the exact embedded values. User WAV
+        // slots have already been replaced with their equivalent Sine fallback.
+        BankFile meisterFile;
+        bool checkFile=argc>1;
+        if(checkFile){
+            std::ifstream in(argv[1],std::ios::binary);
+            check(bool(in),"cannot open packaged Meister Wind 1 bank");
+            std::ostringstream bytes;bytes<<in.rdbuf();
+            check(decodeBank(bytes.str(),meisterFile)&&!meisterFile.hasWaveData&&meisterFile.name==meisterBankName,"invalid Meister Wind 1 bank");
+        }
+        for(int i=0;i<meisterCount;i++){
+            const auto& q=meisterValues[i];
+            if(checkFile)check(meisterFile.entries[i].used&&meisterFile.entries[i].name==meisterNames[i]&&meisterFile.entries[i].values==q,"embedded Meister Wind 1 differs from packaged bank");
+            for(auto d:parameters)check(q[d.id]>=d.min&&q[d.id]<=d.max,"Meister Wind 1 value out of range");
+            for(int id:{1,3})check(q[id]!=7&&q[id]!=8,"Meister Wind 1 depends on a custom WAV");
+            check(q[63]==0||q[64]==0||q[63]!=q[64],"duplicate Meister Wind effect");
+            check(!presetSkip(54)&&!presetSkip(58)&&!presetSkip(61)&&!presetSkip(62),"Meister Wind effect curves/caps must load");
+            for(int breath:{45,100,127}){
+                e.prepare(48000);
+                e.setParameters(q);e.midi(0xb0,2,breath);e.midi(0x90,60,100);
+                check(rms(e,24000)>1e-6,"silent Meister Wind 1 preset");
+            }
+        }
+        check(meisterValues[15][1]==3&&meisterValues[19][1]==3&&meisterValues[20][3]==3,"empty WAV fallback");
         for(double sr:{44100.,48000.,96000.}){
             e.prepare(sr);
             auto p=clean();e.setParameters(p);e.midi(0x90,69,100);check(rms(e,2000)<1e-7,"no-breath note audible");
@@ -86,7 +114,7 @@ int main(){
         }
         for(bool n:seen)check(n,"random FX type unreachable");
         check(counts[2]>59000&&counts[2]<63000&&counts[0]>4000&&counts[0]<6000&&saw127&&saw100,"random distribution");
-        check(migratePresetIndex(7)==5&&migratePresetIndex(8)==-1&&migratePresetIndex(20)==32&&migratePresetIndex(51)==63,"legacy preset mapping");
+        check(migratePresetIndex(7)==5&&migratePresetIndex(8)==-1&&migratePresetIndex(20)==64&&migratePresetIndex(51)==95,"legacy preset mapping");
         q=defaults();q[12]=10;migrateLegacyWah(q);check(q[12]==3&&q[63]==7&&q[55]>0,"legacy Wah migration");
         for(double sr:{44100.,48000.,96000.,192000.}){
             for(int type=1;type<=fxCount;type++){
@@ -161,7 +189,7 @@ int main(){
             std::ostringstream o;o<<"EWI_WAV_LOADER_BANK_V1\n";for(double x:old)o<<x<<'\n';
             check(decodeBank(o.str(),b)&&!b.hasWaveData&&b.name=="Test"&&b.entries[0].used&&b.entries[0].values[1]==20&&b.entries[0].values[24]==-2,"legacy JSFX bank import failed");
         }
-        std::cout<<"PASS: 62 parameters; 32 mono/FX-off factories; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.\n"
+        std::cout<<"PASS: 62 parameters; 32 mono/FX-off factories; 32 Meister Wind 1 presets tested at three breath levels; 12 embedded waves; 1260 oscillator/filter/mode cases; CC2/CC11/AT, MIDI routing, legato/poly, WAV mipmaps.\n"
                  <<"PASS: 12 stereo FX at 44.1/48/96/192 kHz; zero-depth exact dry; stereo FX; MIDI curves/caps/CC/AT; duplicate slot guard; legacy Wah/preset index migration; independent hall; random pitch/volume invariants; native/shared bank codec; 100000 randomizations ("<<counts[2]<<" dual, "<<counts[1]<<" single, "<<counts[0]<<" off).\n";
         return 0;
     }catch(const std::exception& ex){std::cerr<<"FAIL: "<<ex.what()<<"\n";return 1;}

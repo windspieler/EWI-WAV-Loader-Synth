@@ -1,4 +1,4 @@
-# EWI WAV Loader Synth – VST3 Update 0.9.0
+# EWI WAV Loader Synth – VST3 Update 0.9.2
 
 Dieses Paket enthält den vollständigen Quellcode, **noch keine fertige Windows-VST3**. Der DSP-Kern wurde mit GCC auf Linux kompiliert und getestet. Der Windows/JUCE-Build und ein Test in REAPER stehen noch aus. Die bewährte Plug-in-Kennung, Produktname und vorhandenen Parameter-IDs bleiben erhalten.
 
@@ -9,11 +9,12 @@ Dieses Paket enthält den vollständigen Quellcode, **noch keine fertige Windows
    - **Source/** vollständig (einschließlich neuer Header BankFile.h und MasterReverb.h),
    - **Tests/**,
    - **Original/**,
+   - **Presets/** (neu: enthält die Meister-Wind-Bank; für den DSP-Test nötig),
    - **EWI_Waves/**,
    - **CMakeLists.txt**,
    - **README.md**, **README_DE.md**, **Build_Windows.bat**, **TEST_REPORT.txt**, **Factory_Presets.txt**.
    Vorhandene Dateien an denselben Pfaden werden durch den neuen Stand aktualisiert. Commit changes.
-4. Der Workflow ist gegenüber 0.8.1 unverändert. Ist bereits die aktuelle `.github/workflows/build-windows.yml` vorhanden, muss sie nicht erneut hochgeladen werden. Wenn du noch die ältere Fassung verwendest, ersetze sie wie gehabt.
+4. Der Workflow ist gegenüber 0.9.0 unverändert. Ist bereits die aktuelle `.github/workflows/build-windows.yml` vorhanden, muss sie nicht erneut hochgeladen werden. Wenn du noch die ältere Fassung verwendest, ersetze sie wie gehabt.
    Die CMake-Datei kompiliert ausschließlich Source/PluginEditor.cpp; eine eventuell noch vorhandene Kopie im Repository-Hauptverzeichnis wird nicht verwendet.
 
 ## 2. Fertige Windows-VST3 erzeugen (ohne eigenes Visual Studio)
@@ -27,8 +28,8 @@ Dieses Paket enthält den vollständigen Quellcode, **noch keine fertige Windows
 ## 3. Für andere Nutzer direkt auf GitHub veröffentlichen
 Das Repository muss **Public** sein, wenn alle ohne Anmeldung herunterladen können sollen. Dadurch wird auch der Quellcode öffentlich; WAV-Rechte und JUCE-Lizenzbedingungen vor Veröffentlichung prüfen.
 - Nach dem eigenen Funktionstest erneut **Actions > Build Windows VST3 > Run workflow** öffnen. **publish_release** aktivieren und Run workflow drücken.
-- Der Workflow baut, testet und veröffentlicht bei Erfolg die Datei **EWI-WAV-Loader-Synth-Windows-x64.zip** unter GitHub **Releases**. Er legt den Versionstag **v0.9.0** auf genau dem gebauten Commit an. Bestehende Tags/Versionen werden nicht überschrieben; bei späteren Updates die Versionsnummer in CMakeLists.txt erhöhen.
-- Falls eine Repo-/Organisationsrichtlinie das Schreiben von Releases für Actions verbietet, das getestete ZIP manuell über Releases > Draft a new release hochladen, neuen Tag v0.9.0 anlegen und Publish release wählen.
+- Der Workflow baut, testet und veröffentlicht bei Erfolg die Datei **EWI-WAV-Loader-Synth-Windows-x64.zip** unter GitHub **Releases**. Er legt den Versionstag **v0.9.2** auf genau dem gebauten Commit an. Bestehende Tags/Versionen werden nicht überschrieben; bei späteren Updates die Versionsnummer in CMakeLists.txt erhöhen.
+- Falls eine Repo-/Organisationsrichtlinie das Schreiben von Releases für Actions verbietet, das getestete ZIP manuell über Releases > Draft a new release hochladen, neuen Tag v0.9.2 anlegen und Publish release wählen.
 - Dauerhafter Link zur jeweils neuesten Release: `https://github.com/DEIN-NAME/DEIN-REPO/releases/latest`.
 - Dauerhafter Direktdownload: `https://github.com/DEIN-NAME/DEIN-REPO/releases/latest/download/EWI-WAV-Loader-Synth-Windows-x64.zip`.
 
@@ -41,6 +42,8 @@ Das Repository muss **Public** sein, wenn alle ohne Anmeldung herunterladen kön
 - Schwarze Werte unter Drehreglern und "empty" bei geleerten User-Slots bleiben erhalten.
 
 ## 5. Presets und Memory
+- Neu in 0.9.1: **Meister Wind 1** als separates fest integriertes Preset-Untermenü mit 32 Klängen. Die Namen, Reihenfolge, FX-Parameter, MIDI-Kurven, MAX IN und Lautstärken aus der mitgelieferten Bank bleiben erhalten. Die drei leeren User-WAV-Verweise in Vowel_Funk, Bassy_LoFi und Guitar_Pluck werden durch den klanggleichen Sinus-Fallback ersetzt. Es werden keine User-WAVs geladen oder gelöscht.
+- Die acht frei belegbaren User-Bänke bleiben unabhängig davon erhalten. Für eigene Varianten: STORE in einer User-Bank. Eine optionale Kopie liegt unter Presets/Meister Wind 1.ewibank; Import nur in eine geeignete freie Bank. Alte Presetauswahl-Indizes von 0.9.0 werden beim Laden migriert.
 - Die Presetleiste liegt jetzt oben, direkt unter dem Kopfbereich. Die Oberfläche lässt sich weiterhin in der Größe verändern und startet möglichst passend zur Bildschirmhöhe.
 - Breathy Flute wurde entfernt. 14 bisherige und 18 neue Factory-Presets ergeben 32 Klänge (siehe Factory_Presets.txt). Alle 12 Standard-WAVs kommen vor; beide FX-Slots sind aus, Mono-Modus und Volume -9 dB.
 - Klang einstellen, STORE > User presets > Bank > gewünschter Slot. NAME zum Umbenennen. BANK NAME: Bank auswählen und Namen vergeben.
@@ -54,3 +57,5 @@ Das Repository muss **Public** sein, wenn alle ohne Anmeldung herunterladen kön
 ## 6. Alte REAPER-Presets und Tests
 Die Plug-in-ID, Herstellerkennung und bisherigen Parameter-IDs sind unverändert. Alte VST3-Zustände werden weiter gelesen; vorhandene Lautstärkewerte bleiben bei der Wiederherstellung erhalten. Der alte MIDI-Slot-Reverb wird als Off geladen (keine stille Umwandlung zu Flanger). Aufgrund erweiterter Auswahllisten ist alte Host-Automation für Waveform/FX-Type möglicherweise nicht identisch; bitte prüfen. Eine vollständige Kompatibilitätsgarantie für alte REAPER-Presets ist erst nach dem praktischen Test möglich. Sichere vorhandene .rpl-Dateien und REAPER-Projekte.
 Die automatisierten Tests prüfen den DSP, WAVs, Effekte, Hall und Bank-Dateiformate, nicht die JUCE-Oberfläche, Dateidialoge oder Windows-/REAPER-Integration. Bei rotem GitHub-Build bitte die erste konkrete Fehlermeldung im Actions-Protokoll hierher kopieren.
+
+- Neu in 0.9.2: Namenszusatz (Meister Wind) und gemeinsames Logo, DSP und Bankpfad unveraendert. Alte VST3 bei gleichem Plugin-ID vor dem Kopieren der neuen Version sichern und aus dem VST3-Ordner entfernen.

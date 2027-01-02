@@ -1,26 +1,36 @@
-# EWI WAV Loader Synth
+# Meister Wind Plugins
+**Free, community-developed VST3 plugins for MIDI wind controllers.** Vibe-coded originals, intended for expressive playing with EWI, Clarii and similar instruments. Feedback, bug reports and pull requests are welcome.
 
-A vibe-coded Windows x64 VST3 synthesizer for MIDI wind controllers, ported from the EWI WAV Loader Synth JSFX for REAPER.
+## Downloads (Windows x64)
+**[All three plugins – latest GitHub Release](https://github.com/windspieler/EWI-WAV-Loader-Synth/releases/latest)**
 
-**[Download the latest Windows VST3 release](../../releases/latest)** (once a release has been published). Download the Windows x64 ZIP under **Assets**, not the automatically generated source-code ZIP. Extract the entire `EWI WAV Loader Synth.vst3` bundle and copy it to `C:\Program Files\Common Files\VST3\`, then rescan plugins in your DAW.
+Select the combined ZIP, or individual plugin ZIPs, under Assets. The release includes the matching complete source archive (including the pinned JUCE 8.0.6 source), checksums and GUI previews. Suite releases are published only after CI tests and an isolated ClamAV scan. The plugins are unsigned; a negative scan is not a security guarantee. A real REAPER/Windows hardware playing test is still needed.
 
-## Features
-- Two oscillators, 7 classic waveforms, 12 embedded single-cycle WAV waveforms and 2 custom User WAV slots (User 1 / User 2 listed first).
-- Breath-controlled sound, bite vibrato, pitch bend, legato mono and six-voice polyphony, 10 filter types, filter/amp envelopes, punch, hard sync and morphing.
-- Two freely selectable, independent MIDI-controlled effects: chorus, exciter, overdrive, breath noise, phaser, tremolo, wah, flanger, cup mute, flutter tongue, Aye-Aye vowel and Lo-Fi Tape. Each has a response curve, MIDI input ceiling, depth and character control.
-- CC 0–119, channel aftertouch, Fixed or Off for each effect; CC2 is the default source. Both slots start Off.
-- Separate master stereo hall (0% = off), independent of the internal presets and Randomize.
-- Randomize generates playable sounds with distinct FX, no additional oscillator interval/sub-octave and center output volume; Undo restores the previous settings except master reverb.
-- 32 mono factory presets with FX off, all 12 standard waves represented, 8 named user banks with 32 presets each, automatic disk memory and common JSFX/VST3 bank exchange. The preset bar is at the top.
+| Instrument / effect | Current suite source | Details |
+| --- | --- | --- |
+| EWI WAV Loader Synth (Meister Wind) | 0.9.2 | [Manual](README_WAV_LOADER.md) / [Deutsch](README_DE.md) |
+| Meister Wind Synth (formerly AeroHarmonic) | 0.3.0 | [Source and manual](MeisterWindSynth/) |
+| Breath Controlled FX | 0.2.0 | [Source and manual](BreathControlledFX/) |
 
-## Presets and WAVs
-Choose a sound with the top preset selector; STORE selects a user-bank slot and NAME renames it. BANK NAME renames a bank. BANKS > Export bank (JSFX / VST3) creates the shared `.ewibank` format; both versions can read it (JSFX uses the included EWI_Bank_IO.lua helper). The shared format contains parameters, not custom WAV audio; names are portable ASCII. Use Export bank + custom WAVs (VST3 only) for a native backup including both custom User WAV slots. Import replaces all 32 slots of the selected bank; native VST3 imports also replace the two global User WAV slots. Master reverb and MIDI source assignments stay global when selecting a preset. Volume is saved/restored with each user preset.
+The current source is newer than the existing release until the first suite build succeeds.
 
-VST3 saves user bank edits automatically to per-user application data (EWI Instruments/EWI WAV Loader Synth/User Banks). A new instance reads these banks when its editor opens; menus refresh the shared bank memory. Old project-only slots are recovered into vacant memory slots on first opening; existing global entries take priority over conflicting project entries. Keep a project backup and exported banks. User WAV audio is still project-specific, or can be backed up with the native WAV-inclusive export. The JSFX has shared session memory, and automatic disk persistence when its updated Lua helper is running. The two versions use separate internal libraries; exchange banks manually using the common format. They have separate DSP implementations, so patches may not sound perfectly identical.
+### Installation
+Close REAPER. Extract complete .vst3 folders to your VST3 path (typically C:/Program Files/Common Files/VST3). Remove or move older duplicate bundles out of scanned paths, including AeroHarmonic.vst3; back up projects and user banks first. Rescan VST3 plugins. The two synths load on instrument tracks, Breath Controlled FX after an instrument or audio input with MIDI routed to it. CC2 is the default breath source. Begin at a low monitoring level.
 
-All 12 standard waves are embedded in the binary; the EWI_Waves folder contains the supplied original WAVs for reference. Import your own single-cycle WAVs in USER WAVES, then select User 1 / User 2 in either oscillator. Empty slots are labelled "empty" and fall back to a sine wave.
+### Build from source
+Windows x64, CMake 3.22+, Visual Studio 2022 or newer with C++ desktop tooling. Use the source archive or clone this repository. For the archive, the JUCE checkout is in JUCE/. The GitHub workflow defines the exact versions, commands and tests. The projects are independent.
 
-## Build
-The source requires CMake 3.22+, Visual Studio 2022 C++ tools and JUCE 8.0.6 (CMake retrieves it automatically; or supply local JUCE/). Run the supplied Build_Windows.bat, or use the GitHub Actions workflow **Build Windows VST3**. On a successful build, download the **EWI-WAV-Loader-Synth-Windows-x64-VST3** artifact. Optionally select the `publish_release` checkbox to publish the tested build to GitHub Releases. Version tags are based on CMakeLists.txt and cannot be overwritten by the workflow. The public download filename is the same for every release.
+```powershell
+cmake -S . -B build-wav -A x64
+cmake --build build-wav --config Release --parallel 2
+ctest --test-dir build-wav -C Release --output-on-failure
+cmake -S MeisterWindSynth -B build-synth -A x64
+cmake --build build-synth --config Release --parallel 2
+ctest --test-dir build-synth -C Release --output-on-failure
+cmake -S BreathControlledFX -B build-fx -A x64
+cmake --build build-fx --config Release --parallel 2
+ctest --test-dir build-fx -C Release --output-on-failure
+```
 
-See README_DE.md for detailed German instructions. Source version 0.9.0. The standalone DSP and bank-codec tests passed on Linux; the Windows JUCE wrapper and REAPER integration still require a successful GitHub build and real-world test. This port uses the same plugin identity as earlier versions and migrates older stored slot-Reverb effects to Off; the expanded choice ranges may affect pre-existing host automation. Back up older projects and patches first.
+### Licensing and contributions
+The three active VST3 projects, including their build scripts, authored artwork and preset data, are offered under **AGPL-3.0-only**, see [LICENSE](LICENSE). JUCE is used under its AGPLv3 option; its own license and third-party notices apply. Historical JSFX files in Original/ are retained for reference and are outside the scope of this new VST3 license declaration. Contributions to the active plugins must be compatible with AGPLv3 and may be submitted by pull request. Please include REAPER/DAW version, plugin version and steps to reproduce when reporting bugs. Do not include private presets, audio or credentials in issue reports.

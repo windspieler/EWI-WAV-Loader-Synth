@@ -1,0 +1,16 @@
+# Breath Controlled FX 0.2.0 – Meister Wind
+Windows x64 VST3 Audioeffekt mit MIDI-Eingang. Fuer Windcontroller hinter einem beliebigen Instrument oder Audio-Eingang.
+
+## Einstieg
+- Fuenf serielle, umsortierbare Slots (Pfeile). Effekt-Dropdown mit Kategorien; jeder Slot besitzt Amount, Character, Dry/Wet, MIDI Source, Target, Curve, Min/Max, Smoothing und Invert. Bypass und Lock sind getrennt.
+- CC2 ist Standard, alternativ CC 0–127, Channel Aftertouch oder Fixed. Die Kurve skaliert den gewaehlten Parameter (Amount, Character oder Mix); Fixed verwendet den fest eingestellten Wert. Charakter-Beschriftung passt sich dem Effekt an.
+- Cosmic Randomizer: 2–5 unterschiedliche Effekte; Parameters laesst die Effektarten stehen. Lock respektiert den Slot; wenn die Regeln damit nicht erfuellbar sind, wird nichts geaendert. Intensity beeinflusst die Parameterstreuung. Undo restauriert die vorherigen Slot-Einstellungen. Reverb, Delay und alle Lo-Fi-Varianten werden randomisiert stets Fixed geladen; manuell CC/AT moeglich.
+- Factory: 32 komplett neue, bewusst intensive Beispiel-Presets: 86–98 % Slot-Mix, 97–100 % Kurvenmaximum, CC2 fuer dynamische Effekte, Fixed fuer Lo-Fi, Reverb und Delay. Alte User-Banks bleiben kompatibel. User Bank 1–8 mit je 32 Speicherplaetzen; Slot und Namen waehlen, Store. Import/Export und Rename Bank stehen bei User-Banks zur Verfuegung. Bankimport ersetzt erst nach Bestaetigung die Bank. Dateiformat .breathfxbank. Speicherung in AppData/Roaming/Meister Wind/Breath Controlled FX/User Banks. Global-Einstellungen werden beim Presetwechsel und Randomize nicht veraendert, im DAW-Projekt aber gespeichert.
+- Master Mix, Output, Ceiling, Limiter und Bypass. Limiter standardmaessig aktiv bei -1 dBFS, sample-peak (nicht True Peak), ohne Lookahead. Output kann manuell von -40 bis +12 dB eingestellt werden. Limiter-Anzeige leuchtet bei Eingriff. Global Bypass umgeht auch den Limiter. Beginne mit niedrigem Abhoerpegel; der Limiter ersetzt keinen vorsichtigen Umgang mit der Lautstaerke.
+- 0 Samples gemeldete Plugin-Latenz, kein FFT/Lookahead/Oversampling. Modulations-, Grain-, Stutter- und Zeit-Effekte nutzen kausale Wet-Verzoegerungen als Effekt; der trockene Signalpfad wird nicht gepuffert. Lo-Fi ist ohne Wow, Flutter oder Pitch Drift. Octaver ist eine harmonische Oktave nach oben (kein Pitch-Tracking). Space verwendet bewegte spektrale Allpass- und Obertonanteile, keinen Hall/Delay.
+- Midi Thru an/aus, MIDI channel Omni oder 1–16. Mono oder Stereo. Animation deaktivierbar; Doppelklick setzt Default.
+
+## REAPER
+Kompletten Ordner Breath Controlled FX.vst3 nach C:/Program Files/Common Files/VST3 kopieren. VST re-scan und als Audio-FX hinter dem virtuellen Instrument laden. Wenn das Instrument MIDI verschluckt, eine zweite MIDI-Spur mit Send auf die FX-Spur oder einen separaten Audio-/MIDI-Send verwenden. Kontrolle: BREATH CC2-Anzeige. Die konkrete REAPER-Routing-Konfiguration und ein Windcontroller-Spieltest sind nicht Bestandteil der CI-Tests.
+
+47 Effekte aus acht Kategorien: Filter, Harmonics, Wind & Brass, Modulation, Space & Texture, Lo-Fi, Reverb, Delay. Kein Ringmodulator. Die Algorithmen sind eigene DSP-Implementierungen (keine proprietaeren FX-Kopien).

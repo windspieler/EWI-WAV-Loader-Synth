@@ -1,4 +1,4 @@
-EWI WAV Loader Synth 0.9.0 - 32 factory presets
+EWI WAV Loader Synth 0.9.1 - 32 factory presets
 All patches: FX slots off, mono, standard output -9 dB.
 
 01  Init
@@ -33,3 +33,40 @@ All patches: FX slots off, mono, standard output -9 dB.
 30  Vintage Strings
 31  Plucked Mallet
 32  Chamber Organ
+
+Meister Wind 1 - 32 additional, user-created presets
+Original names/order, FX, volume and response settings preserved.
+Empty User WAV references in slots 16, 20 and 21 use Sine.
+
+01  Hollow_Phaser
+02  Sine_Organ
+03  LoFi-Pulse
+04  Vowel_Mute
+05  Supersaw_Chorus
+06  Saw_LoFi
+07  Overdrive_Vowel
+08  Organ_Breath
+09  Organ_Noise
+10  Bass_Overdrive
+11  Lead_Wah
+12  Vowel_Tremolo
+13  Reed_LoFi
+14  Synthbass_Flanger
+15  Tremolo_Thing
+16  Vowel_Funk
+17  Breathing_Musette
+18  Hollow_Oboe
+19  Triangle_Overdrive
+20  Bassy_LoFi
+21  Guitar_Pluck
+22  Pulse_Exciter
+23  Organ_Tremolo
+24  Dark_Flutter
+25  Talking_Wah
+26  Organ_Phaser
+27  Vowel_Wah
+28  Puls_Chorus
+29  LoFi_Horn
+30  Organ_Noise
+31  Triangle_Phaser
+32  Buzz_Softsquare

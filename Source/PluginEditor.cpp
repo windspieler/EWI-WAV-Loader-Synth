@@ -1,6 +1,7 @@
 #include "PluginEditor.h"
 #include "BuiltInWaves.h"
 #include "Presets.h"
+#include "WindSpirit.h"
 
 using namespace juce;
 namespace {
@@ -140,9 +141,9 @@ public:
     }
     void paint(Graphics& g)override{
         g.fillAll(Colour(0xfff8fafc));
-        g.setFont(Font(27.f,Font::bold));g.setColour(colours[0]);g.drawText("EWI",14,3,68,35,Justification::centredLeft);
-        g.setColour(ink);g.drawText("WAV LOADER SYNTH",82,3,430,35,Justification::centredLeft);
-        g.setFont(Font(11.5f));g.setColour(muted);g.drawText("MONO / POLY   |   BREATH + BITE   |   VST3",16,36,480,17,Justification::centredLeft);
+        meister_brand::paintWindSpirit(g,{10.f,1.f,59.f,52.f},colours[0]);
+        g.setFont(Font(25.f,Font::bold));g.setColour(ink);g.drawText("EWI WAV LOADER SYNTH",72,3,452,35,Justification::centredLeft);
+        g.setFont(Font(11.5f));g.setColour(muted);g.drawText("(Meister Wind) | MONO / POLY | BREATH + BITE",74,36,450,17,Justification::centredLeft);
         g.drawText("Randomize keeps MIDI and reverb; volume resets.",532,40,340,15,Justification::centredLeft);
         g.drawText("LEVEL",876,1,80,13,Justification::centredLeft);
         Rectangle<float> meter(876,15,246,11);g.setColour(Colour(0xffd9e1e9));g.fillRoundedRectangle(meter,3);
@@ -229,11 +230,14 @@ private:
     }
     void memoryNotice(const String& error){if(error.isNotEmpty())AlertWindow::showMessageBoxAsync(MessageBoxIconType::WarningIcon,"User preset memory",error);}
     void presetMenu(bool storing){
-        memoryNotice(proc.refreshUserBanks());PopupMenu m,f,u;
-        if(!storing)for(int i=0;i<ewi::factoryCount;i++)f.addItem(i+1,proc.presetName(i));
-        for(int b=0;b<8;b++){PopupMenu group;for(int j=0;j<32;j++){int i=b*32+j;auto n=proc.presetName(i+ewi::factoryCount);group.addItem(i+ewi::factoryCount+1,String(j+1)+"  "+n,storing||n!="(empty)");}u.addSubMenu(proc.bankName(b),group);}
-        if(!storing)m.addSubMenu("Factory presets",f);m.addSubMenu("User presets",u);
-        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->memoryNotice(safe->proc.storePreset(n-ewi::factoryCount-1));else safe->proc.selectPreset(n-1);safe->refresh();});
+        memoryNotice(proc.refreshUserBanks());PopupMenu m,f,mw,u;
+        if(!storing){
+            for(int i=0;i<ewi::factoryCount;i++)f.addItem(i+1,proc.presetName(i));
+            for(int i=0;i<ewi::meisterCount;i++)mw.addItem(ewi::factoryCount+i+1,String(i+1)+"  "+proc.presetName(ewi::factoryCount+i));
+        }
+        for(int b=0;b<8;b++){PopupMenu group;for(int j=0;j<32;j++){int i=b*32+j;auto n=proc.presetName(i+ewi::fixedPresetCount);group.addItem(i+ewi::fixedPresetCount+1,String(j+1)+"  "+n,storing||n!="(empty)");}u.addSubMenu(proc.bankName(b),group);}
+        if(!storing){m.addSubMenu("Factory presets",f);m.addSubMenu(ewi::meisterBankName,mw);}m.addSubMenu("User presets",u);
+        auto safe=Component::SafePointer<Surface>(this);m.showMenuAsync(PopupMenu::Options().withTargetComponent(storing?&store:&pick),[safe,storing](int n){if(safe==nullptr||n==0)return;if(storing)safe->memoryNotice(safe->proc.storePreset(n-ewi::fixedPresetCount-1));else safe->proc.selectPreset(n-1);safe->refresh();});
     }
     void bankMenu(){
         memoryNotice(proc.refreshUserBanks());PopupMenu m,exp,imp,native;
@@ -320,7 +324,7 @@ private:
     }
     void refresh(){
         for(int id:{1,3})if(combos[id]->getSelectedId()!=int(proc.get(id))+1)combos[id]->setSelectedId(int(proc.get(id))+1,dontSendNotification);
-        undo.setEnabled(proc.canUndo());pick.setButtonText(proc.presetName(proc.currentPreset()));rename.setEnabled(proc.currentPreset()>=ewi::factoryCount);
+        undo.setEnabled(proc.canUndo());pick.setButtonText(proc.presetName(proc.currentPreset()));rename.setEnabled(proc.currentPreset()>=ewi::fixedPresetCount);
         for(int i=0;i<2;i++){
             clear[i].setEnabled(proc.waveLoaded(i));
             fxSource[i].setButtonText(sourceText(int(proc.get(ewi::fxSourceIds[i]))));
@@ -374,3 +378,26 @@ void EwiEditor::resized(){
     float scale=std::min(getWidth()/float(W),getHeight()/float(H));
     surface->setTransform(AffineTransform::scale(scale).translated((getWidth()-W*scale)*.5f,0.f));
 }
+
+#if defined(EWI_UI_SMOKE)
+int ewiUiSmoke(const char* directory){
+    juce::ScopedJuceInitialiser_GUI gui;
+    auto p=std::make_unique<EwiProcessor>();
+    p->selectPreset(33);const auto preset=p->currentPreset();auto name=p->presetName(preset);
+    juce::MemoryBlock state;p->getStateInformation(state);p->selectPreset(0);p->setStateInformation(state.getData(),int(state.getSize()));
+    if(preset!=33||p->currentPreset()!=preset||p->presetName(preset)!=name||name.isEmpty())return 2;
+    std::unique_ptr<juce::AudioProcessorEditor> editor(p->createEditor());
+    if(!editor)return 3;
+    auto dir=juce::File::getCurrentWorkingDirectory().getChildFile(juce::String::fromUTF8(directory));
+    if(dir.createDirectory().failed())return 4;
+    for(int width:{565,1130}){
+        editor->setSize(width,width*820/1130);
+        auto image=editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f);
+        if(!image.isValid()||image.getWidth()!=width)return 5;
+        auto file=dir.getChildFile("EWI-WAV-Loader-"+juce::String(width)+".png");
+        juce::FileOutputStream stream(file);juce::PNGImageFormat png;
+        if(!stream.openedOk()||!png.writeImageToStream(image,stream))return 6;
+    }
+    return 0;
+}
+#endif

@@ -1,17 +1,20 @@
 #pragma once
 #include "Effects.h"
+#include "MeisterWindPresets.h"
 namespace ewi {
 inline constexpr const char* factoryNames[]={"Init","Classic Lead","Sync Lead","Soft Flute","Vowel Sweep","Comb Sweep","Fat Brass","Reed Solo","Clarinet","Oboe Nasal","Sub Bass","Synth Bass","Pluck Lead","Morph Dream","Accordion Musette","Velvet Brass","Round Horn","Electric Buzz","Hollow Pipe","Metallic Edge","Wooden Oboe","Soft Reed","Warm Sax","Soft Square Lead","Human Voice","Talking Vowels","Glass Harmonics","Dark Baritone","Resonant Buzz","Vintage Strings","Plucked Mallet","Chamber Organ"};
-inline constexpr int factoryCount=32, userPresetCount=256, totalPresets=factoryCount+userPresetCount;
+inline constexpr int factoryCount=32, fixedPresetCount=factoryCount+meisterCount, userPresetCount=256, totalPresets=fixedPresetCount+userPresetCount;
 inline bool presetSkip(int k){return k==14||k==15||k==22||k==33||k==53||k==57;}
 inline bool factorySkip(int k){return presetSkip(k)||k==54||k==58||k==61||k==62;}
 // v0.2 used 20 factory indices. Old factory sounds removed from the list remain playable as custom states.
 inline int migratePresetIndex(int i){
     constexpr int map[]={0,1,2,3,4,5,-1,6,-1,-1,7,-1,8,9,10,11,12,13,-1,14};
     int old=i<0?-1:i<20?map[i]:i<52?i-5:0;
-    return old<0?-1:old<4?old:old==4?-1:old<15?old-1:old-15+factoryCount;
+    return old<0?-1:old<4?old:old==4?-1:old<15?old-1:old-15+fixedPresetCount;
 }
-inline int migrateV4PresetIndex(int i){return i<0?-1:i<4?i:i==4?-1:i<15?i-1:i-15+factoryCount;}
+inline int migrateV4PresetIndex(int i){return i<0?-1:i<4?i:i==4?-1:i<15?i-1:i-15+fixedPresetCount;}
+// v0.9.0 (schema 5) kept user slots after the 32 standard factories.
+inline int migrateV5PresetIndex(int i){return i<factoryCount?i:i+meisterCount;}
 inline void migrateLegacyWah(Values& v){
     if(v[12]>=9.5){v[12]=3;v[10]=3500;v[63]=7;v[55]=72;v[56]=50;}
 }
