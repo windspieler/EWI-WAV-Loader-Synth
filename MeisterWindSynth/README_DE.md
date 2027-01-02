@@ -1,7 +1,9 @@
-# Meister Wind Synth 0.3.0
+# Meister Wind Synth 0.4.0
 Eigenstaendiger Windcontroller-Synthesizer (vormals AeroHarmonic). Originale, von analogen Windinstrumenten inspirierte Obertone-Synthese; keine Portierung fremder Software.
-- 32 Factory-Presets, acht benennbare User-Baenke mit je 32 Slots, Store, Import/Export, Prev/Next und Randomize mit Undo.
-- Sound, Performance und FX: sechs Space-Texturen, Tape/Stereo/Ping Pong Delay, Room/Plate/Hall/Ambient Reverb mit eigenen Mix-Reglern.
-- CC2 standardmaessig, weitere MIDI-Quellen und Lip-Steuerung waehlbar. 
-- Bank-Pfad, VST3-ID und bisherige Parameter-IDs bleiben gegenueber AeroHarmonic erhalten. Alte Zustaende laden neue FX ausgeschaltet. Bestehende AeroHarmonic.vst3 vor Installation sichern und aus dem VST3-Suchpfad entfernen.
-- Das vollstaendige VST3-Bundle in den VST3-Ordner kopieren, REAPER-Plugins erneut scannen. Kein echter REAPER-Test im CI.
+- 32 komplett neu entworfene Factory-Presets: 1-8 trocken, 9-16 dezente raeumliche Klaenge, 17-24 charaktervolle Effekte, 25-32 experimentelle Space-Sounds. Acht benennbare User-Baenke mit je 32 Slots, Store, Import/Export, Prev/Next und Randomize mit Undo bleiben erhalten.
+- Sound, Performance, FX und Drive/Dyn: sechs Space-Texturen, neues oktaviertes Stereo-Shimmer mit Motion, Tape/Stereo/Ping Pong Delay sowie Room/Plate/Hall/Ambient Reverb.
+- Delay: Free (Zeitregler) oder Host-Sync (Notenwerte 1/32 bis 1/1, inklusive ausgewaehlter Triolen und punktierter Noten). Host-Tempo 20-400 BPM; 120 BPM falls nicht verfuegbar. Stereo Delay nutzt links den Notenwert und rechts 3/4 davon. Ping Pong nutzt den Notenwert pro Seite.
+- Drive/Dyn: Space -> Delay -> Drive -> Reverb oder Space -> Reverb -> Drive -> Delay; Overdrive, Distortion und Amp mit Amount/Tone/Mix. Stereo-gekoppelter Kompressor zuletzt mit Threshold, Ratio, Attack, Release, Makeup, Mix (0 = aus); abschliessender Peak-Limiter bei aktiven Effekten. Bei komplett deaktivierten FX bleibt der trockene Ton unveraendert. Randomize kann die neuen Effekte einbeziehen.
+- CC2 standardmaessig, weitere MIDI-Quellen und Lip-Steuerung waehlbar.
+- Bank-Pfad, VST3-ID und bisherige Parameter-IDs bleiben erhalten. Alte Zustaende laden neue FX ausgeschaltet; bestehende Shimmer-Patches klingen durch die verbesserte DSP anders. Alte Factory-Namen koennen bei gespeicherten alten Klaengen als Custom erscheinen. Vor Updates User-Baenke sichern.
+- Das vollstaendige VST3-Bundle in den VST3-Ordner kopieren, alte doppelte Bundles aus dem Suchpfad entfernen, REAPER-Plugins erneut scannen. Kein echter REAPER-Test im CI.

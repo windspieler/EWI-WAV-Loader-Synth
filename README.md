@@ -9,10 +9,10 @@ Select the combined ZIP, or individual plugin ZIPs, under Assets. The release in
 | Instrument / effect | Current suite source | Details |
 | --- | --- | --- |
 | EWI WAV Loader Synth (Meister Wind) | 0.9.2 | [Manual](README_WAV_LOADER.md) / [Deutsch](README_DE.md) |
-| Meister Wind Synth (formerly AeroHarmonic) | 0.3.0 | [Source and manual](MeisterWindSynth/) |
+| Meister Wind Synth (formerly AeroHarmonic) | 0.4.0 | [Source and manual](MeisterWindSynth/) |
 | Breath Controlled FX | 0.2.0 | [Source and manual](BreathControlledFX/) |
 
-The current suite release is Meister Wind Plugins 1.0.0.
+Suite 1.1.0 introduces a redesigned Shimmer, tempo-synced delay, switchable reverb/delay routing, drive and final dynamics, and 32 new Meister Wind Synth factory sounds. See the latest release for verified binaries.
 
 ### Installation
 Close REAPER. Extract complete .vst3 folders to your VST3 path (typically C:/Program Files/Common Files/VST3). Remove or move older duplicate bundles out of scanned paths, including AeroHarmonic.vst3; back up projects and user banks first. Rescan VST3 plugins. The two synths load on instrument tracks, Breath Controlled FX after an instrument or audio input with MIDI routed to it. CC2 is the default breath source. Begin at a low monitoring level.

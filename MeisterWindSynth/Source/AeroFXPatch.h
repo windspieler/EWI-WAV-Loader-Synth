@@ -13,7 +13,7 @@ enum Fx { Off,Lowpass,Highpass,Bandpass,Notch,Resonant,Comb,Wah,Formant,
     Vibrato,Tremolo,AutoPan,Chorus,Flanger,Phaser,Rotary,
     Space,Shimmer,StereoSpread,Granular,Stutter,
     Tape,Mellotron,Vinyl,Sampler,Bitcrusher,Radio,OldSpeaker,Cassette,
-    Room,Plate,Hall,Ambient,TapeDelay,StereoDelay,PingPong,Count };
+    Room,Plate,Hall,Ambient,TapeDelay,StereoDelay,PingPong,SoftDrive,HardDrive,AmpDrive,Count };
 struct FxInfo { const char* name; const char* category; const char* character; };
 inline constexpr std::array<FxInfo,Count> fxInfo{{
     {"Off","","Character"},{"Lowpass","Filter","Cutoff"},{"Highpass","Filter","Cutoff"},{"Bandpass","Filter","Frequency"},{"Notch","Filter","Frequency"},{"Resonant Lowpass","Filter","Cutoff"},{"Comb","Filter","Frequency"},{"Wah","Filter","Resonance"},{"Formant","Filter","Vowel"},
@@ -22,14 +22,15 @@ inline constexpr std::array<FxInfo,Count> fxInfo{{
     {"Vibrato","Modulation","Rate"},{"Tremolo","Modulation","Rate"},{"Auto Pan","Modulation","Rate"},{"Chorus","Modulation","Rate"},{"Flanger","Modulation","Rate"},{"Phaser","Modulation","Rate"},{"Rotary","Modulation","Rate"},
     {"Space","Space & Texture","Motion"},{"Shimmer","Space & Texture","Color"},{"Stereo Spread","Space & Texture","Width"},{"Granular Texture","Space & Texture","Grain Size"},{"Stutter","Space & Texture","Repeat Length"},
     {"Lo-Fi Tape","Lo-Fi","Wear"},{"Mellotron Character","Lo-Fi","Age"},{"Vinyl Dust","Lo-Fi","Dust"},{"Vintage Sampler","Lo-Fi","Rate"},{"Bitcrusher","Lo-Fi","Bit Depth"},{"Radio / Telephone","Lo-Fi","Bandwidth"},{"Old Speaker","Lo-Fi","Size"},{"Cassette","Lo-Fi","Wear"},
-    {"Room","Reverb","Size"},{"Plate","Reverb","Size"},{"Hall","Reverb","Size"},{"Ambient","Reverb","Size"},{"Tape Delay","Delay","Time"},{"Stereo Delay","Delay","Time"},{"Ping Pong Delay","Delay","Time"}
+    {"Room","Reverb","Size"},{"Plate","Reverb","Size"},{"Hall","Reverb","Size"},{"Ambient","Reverb","Size"},{"Tape Delay","Delay","Time"},{"Stereo Delay","Delay","Time"},{"Ping Pong Delay","Delay","Time"},{"Overdrive","Drive","Tone"},{"Distortion","Drive","Tone"},{"Amp","Drive","Tone"}
 }};
 inline bool isStatic(int t){return t>=Tape&&t<Count;}
-inline bool isTime(int t){return t>=Room&&t<Count;}
+inline bool isTime(int t){return t>=Room&&t<=PingPong;}
 inline float unit(float x){return std::isfinite(x)?std::clamp(x,0.f,1.f):0.f;}
 struct Slot{
     int type=Off,source=2,target=0; // 0 amount, 1 character, 2 mix
     float amount=.6f,character=.5f,mix=.65f,curve=0.f,minimum=0.f,maximum=1.f,smooth=12.f;
+    float delaySeconds=0.f; // nonzero: host-synchronised time in seconds
     bool invert=false,bypass=false,locked=false;
 };
 struct Patch{

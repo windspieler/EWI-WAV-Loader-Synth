@@ -32,6 +32,57 @@ int main(){
         }
         fx.update(aero::Patch{});auto bypass=fx.render(.23f);if(bypass.l!=.23f||bypass.r!=.23f)return 10;
     }
+    {
+        aero::SpaceFX fx;fx.prepare(48000);
+        for(double hz:{110.,220.,440.,880.}) {
+            aero::Patch p;p.spaceType=2;p.spaceAmount=.75;p.spaceCharacter=.65;p.spaceWet=.8;
+            fx.reset();fx.update(p);
+            double diff=0,power=0,stereo=0,octSin=0,octCos=0;
+            for(int j=0;j<96000;++j){
+                double a=2*aero::pi*hz*j/48000.;float x=.15f*std::sin(a);
+                auto y=fx.render(x);
+                if(j>=48000){double l=y.l-x,r=y.r-x;diff+=l*l+r*r;power+=2*x*x;stereo+=(l-r)*(l-r);octSin+=l*std::sin(2*a);octCos+=l*std::cos(2*a);}
+            }
+            if(diff<power*.08||stereo<power*.005||std::hypot(octSin,octCos)<10.){std::cerr<<"Weak shimmer at "<<hz<<" Hz\n";return 11;}
+            p.spaceWet=0;fx.update(p);auto dry=fx.render(.17f);if(dry.l!=.17f||dry.r!=.17f)return 12;
+        }
+        for(double bpm:{90.,120.,150.}){
+            for(int div:{1,3,7,9,10,14}){
+                aero::Patch p;p.delayType=1;p.delayWet=1;p.delayFeedback=.6;p.delaySync=div;
+                fx.reset();fx.update(p,bpm);
+                const int expected=int(std::round(aero::syncedDelaySeconds(div,bpm)*48000.));
+                int echo=-1;
+                for(int j=0;j<=expected+5;++j){auto y=fx.render(j==0?.25f:0.f);if(j>0&&std::abs(y.l)>.005f){echo=j;break;}}
+                if(std::abs(echo-expected)>1){std::cerr<<"Wrong sync time "<<bpm<<"/"<<div<<": "<<echo<<" vs "<<expected<<"\n";return 13;}
+            }
+        }
+        if(aero::syncedDelaySeconds(9,0)!=.5||aero::syncedDelaySeconds(0,120)!=0)return 14;
+        aero::Patch p;p.delayType=1;p.delayFeedback=.5;p.delayWet=1;p.delayTime=.5;
+        fx.reset();fx.update(p,90);int freeEcho=-1;
+        for(int j=0;j<22400;++j){auto y=fx.render(j==0?.25f:0.f);if(j&&std::abs(y.l)>.005f){freeEcho=j;break;}}
+        if(std::abs(freeEcho-22320)>1)return 15;
+        p=aero::Patch{};p.driveType=2;p.driveAmount=.85;p.driveWet=1;p.reverbType=3;p.reverbAmount=.8;p.reverbWet=.9;p.delayType=3;p.delayWet=.8;p.delayFeedback=.5;
+        std::vector<float> route;
+        for(int order=0;order<2;++order){
+            p.fxOrder=order;fx.reset();fx.update(p);double difference=0;
+            for(int j=0;j<96000;++j){float x=j<12000?.3f*std::sin(2*aero::pi*220*j/48000.):0.f;auto y=fx.render(x);if(order==0)route.push_back(y.l);else difference+=std::abs(y.l-route[j]);}
+            if(order&&difference<10){std::cerr<<"Routing has no effect\n";return 16;}
+        }
+        p=aero::Patch{};p.compMix=1;p.compThreshold=-24;p.compRatio=6;p.compAttack=5;p.compRelease=100;
+        fx.reset();fx.update(p);double measured=0,uncompressed=0;
+        for(int j=0;j<48000;++j){float x=.5f*std::sin(2*aero::pi*220*j/48000.);auto y=fx.render(x);if(j>24000){measured+=y.l*y.l;uncompressed+=x*x;}if(std::abs(y.l)>1.f)return 17;}
+        if(measured>uncompressed*.25||measured<uncompressed*.001)return 18;
+        std::cout<<"Shimmer octave/stereo, tempo/free delay, routing and linked compressor checks passed\n";
+    }
+    for(int n=0;n<32;++n){
+        aero::SpaceFX fx;fx.prepare(48000);auto p=aero::preset(n);fx.update(p,120);
+        aero::Engine e;e.p=p;e.prepare(48000);e.noteOn(1,69,100);e.control(1,2,100);
+        double energy=0,change=0;
+        for(int j=0;j<72000;++j){if(j==36000)e.noteOff(1,69);auto x=e.render();auto y=fx.render(x);
+            if(!std::isfinite(y.l)||!std::isfinite(y.r)||std::abs(y.l)>1.f||std::abs(y.r)>1.f)return 19;
+            if(j<36000)energy+=y.l*y.l+y.r*y.r;change+=std::abs(y.l-x)+std::abs(y.r-x);}
+        if(energy<1.||(n<8?change!=0:change<1.)){std::cerr<<"Invalid complete factory chain "<<n<<"\n";return 20;}
+    }
     static_assert(aero::names.size()==32,"AeroHarmonic has 32 factory sounds");
     for(size_t n=0;n<aero::names.size();++n){
         auto p=aero::preset(int(n));

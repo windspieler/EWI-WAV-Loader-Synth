@@ -145,9 +145,9 @@ public:
 class Editor final:public juce::AudioProcessorEditor,private juce::Timer{
     Processor& proc;
     aero_ui::Look look;
-    aero_ui::Panel basic,wind,colour,input,pitch,space,delay,reverb;
+    aero_ui::Panel basic,wind,colour,input,pitch,space,delay,reverb,drive,compressor;
     aero_ui::Control output;
-    juce::TextButton toneTab{"Sound"},perfTab{"Performance"},fxTab{"FX"},store{"Store"},banks{"Banks"},prev{"<"},next{">"},panic{"Panic"},random{"Randomize"},undo{"Undo random"};
+    juce::TextButton toneTab{"Sound"},perfTab{"Performance"},fxTab{"FX"},dynTab{"Drive/Dyn"},store{"Store"},banks{"Banks"},prev{"<"},next{">"},panic{"Panic"},random{"Randomize"},undo{"Undo random"};
     juce::ComboBox factory,bankPick;
     MemoryBank bankCache;
     int beforeUser=-1;juce::String beforeTitle;
@@ -165,15 +165,17 @@ public:
         input(p,"MIDI & breath","",aero_ui::teal,3,{"breathMode","breathCc","channel","threshold","sensitivity","curve","maximum","attackMs","releaseMs"}),
         pitch(p,"Pitch & lip","",aero_ui::copper,3,{"lipMode","lipCc","invertLip","lipRange","glideMs","octave","transpose","tune"}),
         space(p,"Space textures","",aero_ui::teal,2,{"spaceType","spaceAmount","spaceCharacter","spaceWet"}),
-        delay(p,"Delay","",aero_ui::copper,2,{"delayType","delayFeedback","delayTime","delayWet"}),
+        delay(p,"Delay","",aero_ui::copper,2,{"delayType","delayFeedback","delayTime","delayWet","delaySync"}),
         reverb(p,"Reverb","",aero_ui::teal,2,{"reverbType","reverbAmount","reverbSize","reverbWet"}),
+        drive(p,"Drive and routing","",aero_ui::copper,2,{"fxOrder","driveType","driveAmount","driveTone","driveWet"}),
+        compressor(p,"Compressor (last)","",aero_ui::teal,3,{"compThreshold","compRatio","compAttack","compRelease","compMakeup","compMix"}),
         output(p,aero_ui::param("outputDb"),aero_ui::copper){
         using namespace aero_ui;
         setLookAndFeel(&look);
-        for(auto* c:std::array<juce::Component*,22>{&basic,&wind,&colour,&input,&pitch,&space,&delay,&reverb,&output,&toneTab,&perfTab,&fxTab,&store,&banks,&prev,&next,&panic,&random,&undo,&factory,&bankPick,&status})addAndMakeVisible(c);
+        for(auto* c:std::array<juce::Component*,25>{&basic,&wind,&colour,&input,&pitch,&space,&delay,&reverb,&drive,&compressor,&output,&toneTab,&perfTab,&fxTab,&dynTab,&store,&banks,&prev,&next,&panic,&random,&undo,&factory,&bankPick,&status})addAndMakeVisible(c);
         toneTab.setClickingTogglesState(false);perfTab.setClickingTogglesState(false);
-        toneTab.onClick=[this]{setPage(false);};perfTab.onClick=[this]{setPage(1);};fxTab.onClick=[this]{setPage(2);};
-        for(auto* b:{&toneTab,&perfTab,&fxTab})b->setColour(juce::TextButton::buttonOnColourId,dark);
+        toneTab.onClick=[this]{setPage(false);};perfTab.onClick=[this]{setPage(1);};fxTab.onClick=[this]{setPage(2);};dynTab.onClick=[this]{setPage(3);};
+        for(auto* b:{&toneTab,&perfTab,&fxTab,&dynTab})b->setColour(juce::TextButton::buttonOnColourId,dark);
         random.setColour(juce::TextButton::buttonColourId,teal);random.setColour(juce::TextButton::textColourOffId,bright);
         panic.setColour(juce::TextButton::textColourOffId,copper.darker(.2f));
         factory.setComponentID("factoryPresets");bankPick.setComponentID("bankPick");
@@ -194,8 +196,8 @@ public:
     }
     ~Editor()override{stopTimer();chooser.reset();setLookAndFeel(nullptr);}
     void setPage(int selected){
-        page=selected;for(auto* p:{&basic,&wind,&colour})p->setVisible(page==0);for(auto* p:{&input,&pitch})p->setVisible(page==1);for(auto* p:{&space,&delay,&reverb})p->setVisible(page==2);
-        toneTab.setToggleState(page==0,juce::dontSendNotification);perfTab.setToggleState(page==1,juce::dontSendNotification);fxTab.setToggleState(page==2,juce::dontSendNotification);resized();repaint();
+        page=selected;for(auto* p:{&basic,&wind,&colour})p->setVisible(page==0);for(auto* p:{&input,&pitch})p->setVisible(page==1);for(auto* p:{&space,&delay,&reverb})p->setVisible(page==2);for(auto* p:{&drive,&compressor})p->setVisible(page==3);
+        toneTab.setToggleState(page==0,juce::dontSendNotification);perfTab.setToggleState(page==1,juce::dontSendNotification);fxTab.setToggleState(page==2,juce::dontSendNotification);dynTab.setToggleState(page==3,juce::dontSendNotification);resized();repaint();
     }
     void resized()override{
         auto area=getLocalBounds().reduced(16,10);auto header=area.removeFromTop(94);
@@ -203,16 +205,18 @@ public:
         monitor=header.removeFromRight(252).reduced(0,8);
         area.removeFromTop(4);auto toolbar=area.removeFromTop(36);area.removeFromTop(9);
         auto button=[&](juce::Component& c,int w){c.setBounds(toolbar.removeFromLeft(w));toolbar.removeFromLeft(5);};
-        button(toneTab,73);button(perfTab,100);button(fxTab,43);toolbar.removeFromLeft(7);
-        button(bankPick,120);button(factory,165);button(prev,29);button(next,29);button(store,70);button(banks,70);button(random,95);button(undo,96);button(panic,69);
+        button(toneTab,62);button(perfTab,94);button(fxTab,38);button(dynTab,84);toolbar.removeFromLeft(7);
+        button(bankPick,110);button(factory,147);button(prev,29);button(next,29);button(store,58);button(banks,58);button(random,87);button(undo,86);button(panic,60);
         status.setBounds(area.removeFromBottom(24).withTrimmedRight(96));area.removeFromBottom(5);
         if(page==0){
             auto bottom=area.removeFromBottom(juce::jmax(135,area.getHeight()/3));area.removeFromBottom(9);
             int left=(area.getWidth()-9)*57/100;basic.setBounds(area.removeFromLeft(left));area.removeFromLeft(9);wind.setBounds(area);colour.setBounds(bottom);
         }else if(page==1){
             int left=(area.getWidth()-9)/2;input.setBounds(area.removeFromLeft(left));area.removeFromLeft(9);pitch.setBounds(area);
-        } else {
+        } else if(page==2){
             int w=(area.getWidth()-18)/3;space.setBounds(area.removeFromLeft(w));area.removeFromLeft(9);delay.setBounds(area.removeFromLeft(w));area.removeFromLeft(9);reverb.setBounds(area);
+        } else {
+            int w=(area.getWidth()-9)*43/100;drive.setBounds(area.removeFromLeft(w));area.removeFromLeft(9);compressor.setBounds(area);
         }
     }
     void paint(juce::Graphics& g)override{

@@ -33,7 +33,7 @@ jobs:
             source: MeisterWindSynth
             target: AeroHarmonic
             bundle: Meister Wind Synth
-            version: 0.3.0
+            version: 0.4.0
           - slug: Breath-Controlled-FX
             source: BreathControlledFX
             target: BreathControlledFX
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist all
-          for spec in EWI-WAV-Loader-Synth:0.9.2 Meister-Wind-Synth:0.3.0 Breath-Controlled-FX:0.2.0; do
+          for spec in EWI-WAV-Loader-Synth:0.9.2 Meister-Wind-Synth:0.4.0 Breath-Controlled-FX:0.2.0; do
             slug="${spec%:*}"
             version="${spec#*:}"
             (cd "candidates/candidate-$slug" && zip -qr "../../dist/$slug-Windows-x64-VST3-$version.zip" .)
@@ -178,7 +178,8 @@ jobs:
           Three free AGPLv3 Windows x64 VST3 plugins for wind controllers:
 
           - EWI WAV Loader Synth (Meister Wind) 0.9.2
-          - Meister Wind Synth (formerly AeroHarmonic) 0.3.0
+          - Meister Wind Synth (formerly AeroHarmonic) 0.4.0
+          - Redesigned octave Shimmer, host-synced delay, reversible delay/reverb order with drive between, final compressor, and 32 entirely new factory sounds. Existing user banks and project parameter IDs are retained.
           - Breath Controlled FX 0.2.0
 
           Download the combined Windows ZIP or individual plugin ZIPs below. Complete matching source, including JUCE 8.0.6, is in the Complete-Source ZIP. Extract entire .vst3 folders to your VST3 folder, remove old duplicate bundles and rescan REAPER. Back up your projects and banks first.

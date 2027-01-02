@@ -22,6 +22,9 @@ struct Patch {
     int breathMode=0, breathCc=2, lipMode=0, lipCc=3, invertLip=0, channel=0;
     int basicOn=1;
     int spaceType=0,delayType=0,reverbType=0;
+    int delaySync=0,fxOrder=0,driveType=0;
+    double driveAmount=.45,driveTone=.5,driveWet=0;
+    double compThreshold=-18,compRatio=3,compAttack=12,compRelease=160,compMakeup=0,compMix=0;
     double spaceAmount=.5,spaceCharacter=.5,spaceWet=0,delayFeedback=.35,delayTime=.35,delayWet=0,reverbAmount=.45,reverbSize=.5,reverbWet=0;
 };
 struct SVF {

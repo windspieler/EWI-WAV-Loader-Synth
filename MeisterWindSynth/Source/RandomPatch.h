@@ -19,6 +19,11 @@ inline ActivePatch randomPatch(std::uint32_t seed){
     x.spaceType=chance(.82)?1+pick(6):0;x.spaceWet=x.spaceType?r(.18,.62):0.;x.spaceAmount=r(.28,.8);x.spaceCharacter=r(.15,.85);
     x.delayType=chance(.45)?1+pick(3):0;x.delayWet=x.delayType?r(.10,.43):0.;x.delayFeedback=r(.18,.58);x.delayTime=r(.18,.75);
     x.reverbType=chance(.66)?1+pick(4):0;x.reverbWet=x.reverbType?r(.14,.46):0.;x.reverbAmount=r(.32,.68);x.reverbSize=r(.25,.78);
+    x.delaySync=x.delayType&&chance(.58)?1+pick(14):0;
+    x.fxOrder=pick(2);x.driveType=chance(.44)?1+pick(3):0;
+    x.driveAmount=r(.28,.82);x.driveTone=r(.25,.85);x.driveWet=x.driveType?r(.25,.73):0.;
+    x.compMix=chance(.60)?r(.25,.75):0.;x.compThreshold=r(-26.,-14.);x.compRatio=r(2.,5.);
+    x.compAttack=r(5.,30.);x.compRelease=r(100.,300.);x.compMakeup=r(0.,3.);
     return x;
 }
 }

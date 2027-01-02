@@ -13,7 +13,7 @@ namespace aero {
 using APVTS=juce::AudioProcessorValueTreeState;
 static juce::StringArray options(const char* x) { return juce::StringArray::fromTokens(x,"|",""); }
 static APVTS::ParameterLayout layout(){
-    APVTS::ParameterLayout l; ActivePatch init;
+    APVTS::ParameterLayout l; ActivePatch init=preset(0);
     for(const auto& d:definitions()){
         juce::ParameterID id{d.id,1};
         const auto display=juce::String(d.group)+" "+d.label;
@@ -61,7 +61,7 @@ public:
     bool producesMidi()const override{return false;}
     bool isMidiEffect()const override{return false;}
     double getTailLengthSeconds()const override{
-        return 15.;
+        return 240.;
     }
     int getNumPrograms()override{return 1;}
     int getCurrentProgram()override{return 0;}
@@ -90,7 +90,9 @@ public:
         if(panicRequested.exchange(false)){engine.panic();
             spaceFX->reset();
         }
-        spaceFX->update(engine.p);
+        double bpm=120.;
+        if(auto* playHead=getPlayHead())if(auto position=playHead->getPosition())if(auto tempo=position->getBpm())bpm=*tempo;
+        spaceFX->update(engine.p,bpm);
         b.clear();
         int at=0;
         auto fill=[&](int end){
@@ -212,6 +214,17 @@ int aeroHarmonicUiSmokeTest(const char* directory){
     if(other->banks.exportBank(0,bankFile).isNotEmpty()||other->banks.importBank(1,bankFile).isNotEmpty()||other->recall(1,31).isNotEmpty()||other->userTitle()!="Air test")return 12;
     other->getStateInformation(state);other->factory(0);other->setStateInformation(state.getData(),int(state.getSize()));
     if(other->selectedUser.load()!=63||other->userTitle()!="Air test")return 13;
+    if(aero::matchingFactory(other->snapshot())!=28||other->snapshot().fxOrder!=1||other->snapshot().driveType!=3||other->snapshot().delaySync!=12||other->snapshot().compMix<.7)return 18;
+    // Simulate a pre-0.4.0 saved state: keep previous IDs, omit appended FX parameters.
+    auto legacy=other->saveXml();auto tree=juce::ValueTree::fromXml(*legacy);
+    for(const char* id:{"delaySync","fxOrder","driveType","driveAmount","driveTone","driveWet","compThreshold","compRatio","compAttack","compRelease","compMakeup","compMix"}){
+        auto child=tree.getChildWithProperty("id",id);if(child.isValid())tree.removeChild(child,nullptr);
+    }
+    auto oldXml=tree.createXml();
+    if(!other->loadXml(*oldXml))return 19;
+    auto migrated=other->snapshot();
+    if(migrated.delaySync||migrated.fxOrder||migrated.driveType||migrated.compMix!=0.||
+       std::abs(migrated.level[0]-aero::preset(28).level[0])>.001)return 20;
     if(other->banks.erase(1,31).isNotEmpty()||other->recall(1,31).isEmpty())return 14;
     auto bad=base.getChildFile("bad.aerobank");bad.replaceWithText("<bad/>");if(other->banks.importBank(0,bad).isEmpty()||other->recall(0,0).isNotEmpty())return 15;
     processor.recall(0,0);editor.reset();editor.reset(static_cast<aero::Editor*>(processor.createEditor()));
@@ -244,11 +257,11 @@ int aeroHarmonicUiSmokeTest(const char* directory){
     };
     for(auto sz:{juce::Point<int>{1080,620},{1180,650},{1560,860}}){
         editor->setSize(sz.x,sz.y);seen.clear();
-        for(int perf:{0,1,2}){
+        for(int perf:{0,1,2,3}){
             editor->setPage(perf);if(!verify(verify,*editor))return 2;
             if(sz.x==1180){
                 auto image=editor->createComponentSnapshot(editor->getLocalBounds(),true,1.f);
-                auto file=base.getChildFile(perf==2?"Meister-Wind-FX.png":perf?"Meister-Wind-Performance.png":"Meister-Wind-Sound.png");
+                auto file=base.getChildFile(perf==3?"Meister-Wind-Dynamics.png":perf==2?"Meister-Wind-FX.png":perf?"Meister-Wind-Performance.png":"Meister-Wind-Sound.png");
                 juce::FileOutputStream stream(file);juce::PNGImageFormat png;
                 if(!stream.openedOk()||!png.writeImageToStream(image,stream))return 3;
             }

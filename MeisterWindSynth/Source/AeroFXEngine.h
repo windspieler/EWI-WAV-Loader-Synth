@@ -20,6 +20,7 @@ struct SVF {
     }
 };
 class FxSlot{
+    float shimmerLfo=0,delayCurrent=0;
     float sr=48000,phase=0,mod=0,env=0,heldL=0,heldR=0,noiseLp=0,dcL=0,dcR=0;
     int type=Off,pos=0,age=0,n=0,holdCounter=0,loopCount=0,loopPos=0,loopLength=0;
     uint32_t seed=0x9e3779b9;
@@ -31,9 +32,11 @@ class FxSlot{
     float coef(float hz)const{return 1.f-std::exp(-2.f*pi*std::clamp(hz,10.f,sr*.42f)/sr);}
     float read(const std::vector<float>& b,float delay)const{
         if(age<1)return 0.f;
-        delay=std::clamp(delay,1.f,float(n-2));if(delay>age)return 0.f;
-        float idx=pos-delay;if(idx<0)idx+=n;
-        int i=int(idx);float t=idx-i;return b[i]+t*(b[(i+1)%n]-b[i]);
+        delay=std::clamp(delay,1.f,float(n-2));
+        const int d=int(delay);const float t=delay-d;
+        const int i=(pos-d+n)%n,older=(i+n-1)%n;
+        const float newerSample=age>=d?b[i]:0.f,olderSample=age>=d+1?b[older]:0.f;
+        return newerSample+t*(olderSample-newerSample);
     }
     void write(Stereo x){lineL[pos]=sane(x.l);lineR[pos]=sane(x.r);if(++pos==n)pos=0;age=std::min(age+1,n-1);}
     float roll(float hz){phase+=hz/sr;if(phase>=1.f)phase-=1.f;return phase*2*pi;}
@@ -80,11 +83,11 @@ class FxSlot{
         return blend(x,loop,a);
     }
 public:
-    void prepare(float rate){
-        sr=std::clamp(rate,8000.f,384000.f);n=int(sr*2.1f)+8;
+    void prepare(float rate,float seconds=2.1f){
+        sr=std::clamp(rate,8000.f,384000.f);n=int(sr*seconds)+8;
         lineL.assign(n,0);lineR.assign(n,0);loopL.assign(int(sr*.51f)+8,0);loopR=loopL;reset();
     }
-    void reset(){type=Off;pos=age=holdCounter=loopCount=loopPos=loopLength=0;phase=mod=env=heldL=heldR=noiseLp=dcL=dcR=0;f={};ap={};lp={};hp={};damp={};}
+    void reset(){type=Off;pos=age=holdCounter=loopCount=loopPos=loopLength=0;shimmerLfo=delayCurrent=0;phase=mod=env=heldL=heldR=noiseLp=dcL=dcR=0;f={};ap={};lp={};hp={};damp={};}
     void select(int t){if(t!=type){reset();type=t;}}
     Stereo process(Stereo x,const Slot& s,float raw){
         const int t=s.type;if(t<=Off||t>=Count||s.bypass){select(Off);return x;}select(t);
@@ -133,7 +136,26 @@ public:
                 if(t==Rotary){z.l*=.7f+.3f*std::sin(p);z.r*=.7f+.3f*std::cos(p);}
                 if(t==Space){z.l+=.17f*dc(sat(3*x.l)-x.l,0);z.r+=.17f*dc(sat(3*x.r)-x.r,1);}
                 y=blend(x,z,a*(t==Space?.78f:.60f));break;}
-            case Shimmer:y=pair([&](float v,int ch){return v+.38f*a*high(dc(std::abs(v),ch),ch,hz(200,2800));});break;
+            case Shimmer:{
+                // Two crossfaded, descending delay taps per channel resample at 2x.
+                // The direct tone is untouched. No reverb or delay feedback is used.
+                constexpr float seconds=.046f;
+                const float window=sr*seconds;
+                const float q=roll(1.f/seconds)/(2*pi);
+                shimmerLfo+= (.07f+1.05f*c*c)/sr;if(shimmerLfo>=1.f)shimmerLfo-=1.f;
+                const float lfo=std::sin(2*pi*shimmerLfo),movement=.10f+.37f*c;
+                auto tap=[&](const std::vector<float>& line,float pos){
+                    pos-=std::floor(pos);float other=pos+.5f;if(other>=1.f)other-=1.f;
+                    float w=.5f-.5f*std::cos(2*pi*pos);
+                    return w*read(line,2.f+window*(1.f-pos))+(1.f-w)*read(line,2.f+window*(1.f-other));
+                };
+                float l=high(tap(lineL,q),0,100.f),r=high(tap(lineR,q+.23f),1,100.f);
+                write({low(x.l,0,sr*.19f),low(x.r,1,sr*.19f)});
+                // Crossmix keeps the octave present in mono; the slow LFO moves its stereo field.
+                float mid=.5f*(l+r);
+                y={x.l+1.4f*a*(.35f*mid+.65f*l)*(1.f+movement*lfo),
+                   x.r+1.4f*a*(.35f*mid+.65f*r)*(1.f-movement*lfo)};
+                break;}
             case StereoSpread:{float mid=.5f*(x.l+x.r),side=.5f*(x.l-x.r)*(1.f+1.2f*a*c);side+=.24f*a*c*(allpass(mid,.57f,0,3)-mid);y={mid+side,mid-side};break;}
             case Granular:y=grain(x,a,c);break;
             case Stutter:y=stutter(x,a,c);break;
@@ -157,7 +179,27 @@ public:
             case Radio:{auto z=tone(x,180+480*c,4200-2200*c);y=blend(x,{sat(z.l*2)*.7f,sat(z.r*2)*.7f},a);break;}
             case OldSpeaker:{auto z=tone(x,120+200*c,5600-2500*c);z.l+=.35f*f[0].run(x.l,550+700*c,1.5f,sr)[1];z.r+=.35f*f[1].run(x.r,550+700*c,1.5f,sr)[1];y=blend(x,{sat(z.l*1.7f)*.8f,sat(z.r*1.7f)*.8f},a);break;}
             case Room:case Plate:case Hall:case Ambient:y=reverb(x,t,a,c);break;
-            case TapeDelay:case StereoDelay:case PingPong:{float d=sr*(.055f+.82f*c);auto z=delayed(x,d,t==TapeDelay?d:d*.79f,.25f+.42f*a,t==PingPong,t==TapeDelay?3200.f:8000.f);
+            case SoftDrive:case HardDrive:case AmpDrive:{
+                // Tone-adjustable wet saturation. Keep the dry path and scale the drive output.
+                float gain=1.f+(t==SoftDrive?5.f:t==HardDrive?18.f:11.f)*a;
+                float cutoff=900.f+10500.f*c;
+                y=pair([&](float v,int ch){
+                    float z=high(v,ch,t==AmpDrive?95.f:35.f);
+                    if(t==HardDrive)z=std::clamp(z*gain,-.82f,.82f);
+                    else if(t==AmpDrive)z=sat(gain*z+.16f)-sat(.16f);
+                    else z=sat(gain*z);
+                    float tone=low(z,ch,t==AmpDrive?(.48f*cutoff+550.f):cutoff);
+                    return dc(tone,ch)*(.88f/std::sqrt(gain));
+                });
+                break;}
+            case TapeDelay:case StereoDelay:case PingPong:{
+                const bool sync=s.delaySeconds>0.f;
+                const float target=sr*(sync?s.delaySeconds:(.055f+.82f*c));
+                if(delayCurrent==0.f)delayCurrent=target;
+                else delayCurrent+=(target-delayCurrent)*coef(12.f);
+                const float d=delayCurrent;
+                const float right=sync?(t==StereoDelay?d*.75f:d):(t==TapeDelay?d:d*.79f);
+                auto z=delayed(x,d,right,.25f+.42f*a,t==PingPong,t==TapeDelay?3200.f:8000.f);
                 y={x.l+.85f*a*z.l,x.r+.85f*a*z.r};break;}
             default:break;
         }
@@ -172,7 +214,7 @@ public:
     Patch p;
     float peak=0.f,limiting=0.f;
     static constexpr int latencySamples=0;
-    void prepare(float sr){for(auto& f:fx)f.prepare(sr);reset();}
+    void prepare(float sr){for(int i=0;i<slots;++i)fx[i].prepare(sr,(i==1||i==3)?12.1f:2.1f);reset();}
     void reset(){midi={};for(auto& f:fx)f.reset();peak=limiting=0;previousChannel=p.channel;}
     void update(Patch next){if(next.channel!=previousChannel){midi={};previousChannel=next.channel;}if(next.bypass!=p.bypass)for(auto& f:fx)f.reset();p=next;}
     void control(int ch,int cc,int value){if((p.channel==0||p.channel==ch)&&cc>=0&&cc<128)midi[cc]=unit(value/127.f);}
