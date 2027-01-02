@@ -2,7 +2,7 @@
 **Free, community-developed VST3 plugins for MIDI wind controllers.** Vibe-coded originals, intended for expressive playing with EWI, Clarii and similar instruments. Feedback, bug reports and pull requests are welcome.
 
 ## Downloads (Windows x64)
-**[All three plugins – latest GitHub Release](https://github.com/windspieler/EWI-WAV-Loader-Synth/releases/latest)**
+**[All three plugins – latest GitHub Release](https://github.com/windspieler/Meister-Wind-Plugins/releases/latest)**
 
 Select the combined ZIP, or individual plugin ZIPs, under Assets. The release includes the matching complete source archive (including the pinned JUCE 8.0.6 source), checksums and GUI previews. Suite releases are published only after CI tests and an isolated ClamAV scan. The plugins are unsigned; a negative scan is not a security guarantee. A real REAPER/Windows hardware playing test is still needed.
 
@@ -12,7 +12,7 @@ Select the combined ZIP, or individual plugin ZIPs, under Assets. The release in
 | Meister Wind Synth (formerly AeroHarmonic) | 0.3.0 | [Source and manual](MeisterWindSynth/) |
 | Breath Controlled FX | 0.2.0 | [Source and manual](BreathControlledFX/) |
 
-The current source is newer than the existing release until the first suite build succeeds.
+The current suite release is Meister Wind Plugins 1.0.0.
 
 ### Installation
 Close REAPER. Extract complete .vst3 folders to your VST3 path (typically C:/Program Files/Common Files/VST3). Remove or move older duplicate bundles out of scanned paths, including AeroHarmonic.vst3; back up projects and user banks first. Rescan VST3 plugins. The two synths load on instrument tracks, Breath Controlled FX after an instrument or audio input with MIDI routed to it. CC2 is the default breath source. Begin at a low monitoring level.
